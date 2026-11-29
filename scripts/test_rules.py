@@ -100,6 +100,70 @@ class ClassifyTest(unittest.TestCase):
         )
 
 
+class SourceTrustTest(unittest.TestCase):
+    TITLE = "الأمانة العامة لمجلس الوزراء تعلن تعطيل الدوام الرسمي يوم الثلاثاء 1/12/2026"
+    BODY = "تعطيل الدوام الرسمي في دوائر الدولة في جميع المحافظات"
+
+    def test_state_media_with_authority_is_confirmed(self):
+        kind, item, reason = classify("g1", self.TITLE, self.BODY, TODAY, source="ina",
+                                      link="https://www.ina.iq/1")
+        self.assertEqual(kind, "confirmed", reason)
+        self.assertEqual(item["sourceAr"], "وكالة الأنباء العراقية (واع)")
+        self.assertTrue(item["id"].startswith("ina-"))
+
+    def test_state_media_without_authority_is_pending(self):
+        kind, _, reason = classify(
+            "g2", "تعطيل الدوام الرسمي يوم 1/12/2026", "تعطيل الدوام في الدوائر", TODAY,
+            source="sabaah",
+        )
+        self.assertEqual(kind, "pending")
+        self.assertIn("منو أصدر", reason)
+
+    def test_private_media_is_always_pending(self):
+        kind, _, reason = classify("g3", self.TITLE, self.BODY, TODAY, source="shafaq")
+        self.assertEqual(kind, "pending")
+        self.assertIn("مصدر خاص", reason)
+
+    def test_private_speculation_is_ignored(self):
+        kind, _, _ = classify(
+            "g4", "هل سيتم تعطيل الدوام الرسمي غداً؟", "توقعات بعطلة رسمية", TODAY,
+            source="sumaria",
+        )
+        self.assertEqual(kind, "ignore")
+
+    def test_private_school_news_without_date_is_ignored(self):
+        kind, _, _ = classify(
+            "g6", "اجتماع طارئ بشأن تعليق الدوام في المدارس", "تعليق الدوام للطلبة",
+            TODAY, source="shafaq",
+        )
+        self.assertEqual(kind, "ignore")
+
+    def test_tomorrow_counts_from_publish_date(self):
+        # نُشر ليلة السبت 28/11 ويكول "غداً الأحد" → الأحد 29/11 (اليوم)، مو الاثنين
+        published = dt.datetime(2026, 11, 28, 18, 0, tzinfo=dt.timezone.utc)  # 9 بالليل بغداد
+        kind, item, reason = classify(
+            "g5", "رئيس مجلس الوزراء يقرر تعطيل الدوام الرسمي غداً الأحد",
+            "تعطيل الدوام الرسمي في دوائر الدولة", TODAY,
+            source="ina", published=published,
+        )
+        self.assertEqual(kind, "confirmed", reason)
+        self.assertEqual(item["date"], "2026-11-29")
+
+
+class RssTest(unittest.TestCase):
+    def test_parse_rss(self):
+        from fetch_official import parse_rss
+        items = parse_rss(
+            '<?xml version="1.0"?><rss><channel><item><title>تعطيل الدوام</title>'
+            "<link>https://www.ina.iq/1</link><guid>https://www.ina.iq/1</guid>"
+            "<pubDate>Sat, 28 Nov 2026 21:00:00 +0300</pubDate>"
+            "<description>&lt;p&gt;نص&lt;/p&gt;</description></item></channel></rss>"
+        )
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["body"], "نص")
+        self.assertEqual(items[0]["published"].day, 28)
+
+
 class ValidateTest(unittest.TestCase):
     def test_bad_items_are_reported(self):
         errors = validate_news(

@@ -1,19 +1,27 @@
-"""يسحب قرارات تعطيل الدوام من موقع رئاسة مجلس الوزراء (pmo.iq).
+"""يسحب قرارات تعطيل الدوام من المصادر العراقية ويقرر شنو ينشر.
 
-- الخبر المؤكد 100% (رسمي + تعطيل الدوام + تاريخ صريح قريب + محافظة واضحة)
-  ينضاف لـ news.json مباشرة.
-- أي خبر بيه شك ينكتب بملف بمجلد PENDING_DIR، والـ workflow يفتحله
-  Pull Request حتى صاحب التطبيق يوافق أو يرفض.
-- أول تشغيل (ماكو state/seen.json): يسجل الأخبار الموجودة كـ "مشافة" بدون نشر،
-  حتى ما تنعاد أخبار قديمة.
+المصادر ودرجة الثقة:
+- رسمي (official): موقع رئاسة مجلس الوزراء pmo.iq.
+- إعلام الدولة (state): وكالة الأنباء العراقية (واع)، جريدة الصباح — عبر RSS.
+- إعلام خاص (private): السومرية، شفق نيوز، بغداد اليوم — عبر RSS.
+
+القرار:
+- "مؤكد" ينضاف لـ news.json مباشرة، فقط إذا:
+  المصدر رسمي أو إعلام دولة + "تعطيل الدوام" + تاريخ صريح قريب + محافظة واضحة
+  + (لإعلام الدولة) الخبر ينسب القرار لجهة رسمية (الأمانة العامة / رئيس الوزراء / محافظ ...).
+- غير هذا ينكتب بـ PENDING_DIR (طلب مراجعة). الإعلام الخاص دائماً مراجعة، ما ينشر وحده.
+- نفس القرار من أكثر من موقع ينحسب مرة وحدة (التاريخ + المحافظة).
+- أول مرة يشوف مصدر: يسجل أخباره كـ "مشافة" بدون نشر، حتى ما تنعاد أخبار قديمة.
 
 الاستخدام:
-  python scripts/fetch_official.py            # تشغيل عادي
-  python scripts/fetch_official.py --html F   # تجربة على صفحة محفوظة
+  python scripts/fetch_official.py                 # تشغيل عادي
+  python scripts/fetch_official.py --only pmo      # مصدر واحد
 """
 
 import argparse
 import datetime as dt
+import email.utils
+import hashlib
 import html as htmllib
 import json
 import os
@@ -21,6 +29,7 @@ import pathlib
 import re
 import sys
 import urllib.request
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from news_rules import (  # noqa: E402
@@ -36,10 +45,52 @@ NEWS_PATH = ROOT / "news.json"
 SEEN_PATH = ROOT / "state" / "seen.json"
 LAST_CHECK_PATH = ROOT / "state" / "last_check.txt"
 
-PMO_URL = "https://pmo.iq/"
-USER_AGENT = "Mozilla/5.0 (compatible; BajerAtlaNews/1.0)"
-SOURCE_AR = "الأمانة العامة لمجلس الوزراء / موقع رئاسة مجلس الوزراء"
-SOURCE_KU = "سکرتاریەتی گشتی ئەنجومەنی وەزیران"
+USER_AGENT = "Mozilla/5.0 (compatible; BajerAtlaNews/1.0; +https://github.com/AbuAtawi/bajer-atla-data)"
+
+SOURCES = {
+    "pmo": {
+        "kind": "pmo",
+        "url": "https://pmo.iq/",
+        "trust": "official",
+        "nameAr": "الأمانة العامة لمجلس الوزراء / موقع رئاسة مجلس الوزراء",
+        "nameKu": "سکرتاریەتی گشتی ئەنجومەنی وەزیران",
+    },
+    "ina": {
+        "kind": "rss",
+        "url": "https://www.ina.iq/rss.xml",
+        "trust": "state",
+        "nameAr": "وكالة الأنباء العراقية (واع)",
+        "nameKu": "ئاژانسی هەواڵی عێراقی (INA)",
+    },
+    "sabaah": {
+        "kind": "rss",
+        "url": "https://alsabaah.iq/rss.xml",
+        "trust": "state",
+        "nameAr": "جريدة الصباح",
+        "nameKu": "ڕۆژنامەی الصباح",
+    },
+    "sumaria": {
+        "kind": "rss",
+        "url": "https://www.alsumaria.tv/Rss/iraq-latest-news/ar",
+        "trust": "private",
+        "nameAr": "السومرية نيوز",
+        "nameKu": "السومرية نيوز",
+    },
+    "shafaq": {
+        "kind": "rss",
+        "url": "https://shafaq.com/rss/ar",
+        "trust": "private",
+        "nameAr": "شفق نيوز",
+        "nameKu": "شەفەق نیوز",
+    },
+    "baghdadtoday": {
+        "kind": "rss",
+        "url": "https://baghdadtoday.news/rss.xml",
+        "trust": "private",
+        "nameAr": "بغداد اليوم",
+        "nameKu": "بەغدا ئەمڕۆ",
+    },
+}
 
 # كلمات تدل على قرار تعطيل (ضيقة عمداً).
 HOLIDAY_WORDS = ["تعطيل الدوام", "تعطيل دوام", "تعليق الدوام", "عطلة رسمية"]
@@ -48,6 +99,18 @@ GOV_WORDS = ["الدوام الرسمي", "الدوائر", "الوزارات", 
 SCHOOL_WORDS = ["المدارس", "الدوام المدرسي", "الطلبة", "الجامعات"]
 EXCEPT_WORDS = ["عدا", "باستثناء", "ما عدا", "استثناء"]
 ALL_WORDS = ["جميع المحافظات", "كافة المحافظات", "عموم العراق", "جميع أنحاء العراق"]
+# جهات تصدر قرار التعطيل — إعلام الدولة لازم ينسب الخبر لوحدة منها.
+AUTHORITY_WORDS = [
+    "الأمانة العامة لمجلس الوزراء", "الامانة العامة لمجلس الوزراء",
+    "رئيس مجلس الوزراء", "رئيس الوزراء", "مكتب رئيس الوزراء", "مجلس الوزراء",
+    "محافظ ", "مجلس محافظة", "ديوان المحافظة", "حكومة إقليم",
+]
+# تخمين أو مطالبة أو نفي — مو قرار.
+SPECULATION_WORDS = [
+    "؟", "مرتقبة", "مرتقب", "متوقعة", "توقعات", "مطالبات", "مطالبة", "يطالب",
+    "مقترح", "شائعات", "حقيقة", "تنفي", "نفي", "ينفي", "لا صحة", "هل ",
+    "لا قرار", "لا توجد عطلة", "لا عطلة",
+]
 
 MONTHS = {
     "كانون الثاني": 1, "شباط": 2, "آذار": 3, "اذار": 3, "نيسان": 4,
@@ -72,7 +135,7 @@ def fetch(url: str) -> str:
         url,
         headers={
             "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+            "Accept": "text/html,application/xhtml+xml,application/xml,*/*;q=0.8",
             "Accept-Language": "ar-IQ,ar;q=0.9,en;q=0.5",
         },
     )
@@ -81,35 +144,68 @@ def fetch(url: str) -> str:
 
 
 def strip_html(value: str) -> str:
-    value = re.sub(r"<br\s*/?>", "\n", value, flags=re.I)
+    value = re.sub(r"<br\s*/?>", "\n", value or "", flags=re.I)
     value = re.sub(r"<[^>]+>", " ", value)
     value = htmllib.unescape(value)
     return re.sub(r"[ \t ]+", " ", value).strip()
 
 
 def parse_pmo(page: str) -> list:
-    """يرجع [(article_id, title, body)] من الصفحة الرئيسية."""
-    items = []
+    """يرجع [{guid, title, body, link, published}] من الصفحة الرئيسية لـ pmo.iq."""
+    items, seen = [], set()
     for block in re.findall(
         r'<div class="entityContent">([\s\S]*?)</div>\s*</li>', page, flags=re.I
     ):
-        links = re.findall(r'<a href="\??article=(\d+)">([\s\S]*?)</a>', block, re.I)
-        if not links:
-            links = re.findall(
-                r'<a href="[^"]*\?article=(\d+)">([\s\S]*?)</a>', block, re.I
-            )
+        links = re.findall(r'<a href="[^"]*?\??article=(\d+)">([\s\S]*?)</a>', block, re.I)
         if not links:
             continue
         article_id = links[0][0]
+        if article_id in seen:
+            continue
+        seen.add(article_id)
         title = strip_html(links[0][1])
         body = "\n".join(t for t in (strip_html(x[1]) for x in links[1:]) if t)
-        items.append((article_id, title, body or title))
-    seen, unique = set(), []
-    for item in items:
-        if item[0] not in seen:
-            seen.add(item[0])
-            unique.append(item)
-    return unique
+        items.append({
+            "guid": article_id,
+            "title": title,
+            "body": body or title,
+            "link": f"https://pmo.iq/?article={article_id}",
+            "published": None,
+        })
+    return items
+
+
+def parse_rss(xml_text: str) -> list:
+    """يرجع [{guid, title, body, link, published}] من RSS."""
+    root = ET.fromstring(xml_text.encode("utf-8"))
+    items = []
+    for node in root.iter("item"):
+        def text(tag):
+            child = node.find(tag)
+            return (child.text or "").strip() if child is not None else ""
+
+        link = text("link")
+        guid = text("guid") or link
+        title = strip_html(text("title"))
+        body = strip_html(text("description"))
+        published = None
+        raw_date = text("pubDate")
+        if raw_date:
+            try:
+                published = email.utils.parsedate_to_datetime(raw_date)
+                if published.tzinfo is None:
+                    published = published.replace(tzinfo=dt.timezone.utc)
+            except (TypeError, ValueError):
+                published = None
+        if guid and title:
+            items.append({
+                "guid": guid,
+                "title": title,
+                "body": body or title,
+                "link": link,
+                "published": published,
+            })
+    return items
 
 
 def find_dates(text: str, today: dt.date) -> set:
@@ -148,15 +244,38 @@ def find_provinces(text: str) -> set:
     return found
 
 
-def classify(article_id: str, title: str, body: str, today: dt.date):
+def classify(
+    article_id: str,
+    title: str,
+    body: str,
+    today: dt.date,
+    *,
+    source: str = "pmo",
+    link: str = "",
+    published: dt.datetime = None,
+):
     """يرجع (kind, item, reason). kind = confirmed / pending / ignore."""
+    config = SOURCES[source]
+    trust = config["trust"]
     text = f"{title}\n{body}"
     if not any(word in text for word in HOLIDAY_WORDS):
         return "ignore", None, "مو خبر تعطيل"
+    speculative = any(word in text for word in SPECULATION_WORDS)
+    if speculative and trust == "private":
+        return "ignore", None, "تخمين أو مطالبة أو نفي"
 
     reasons = []
-    dates = find_dates(text, today)
-    tomorrow = today + dt.timedelta(days=1)
+    if trust == "private":
+        reasons.append(f"مصدر خاص ({config['nameAr']}) — لازم تتأكد من الجهة الرسمية")
+    if speculative:
+        reasons.append("بيه كلمات تخمين أو نفي")
+    if trust == "state" and not any(word in text for word in AUTHORITY_WORDS):
+        reasons.append("ما مذكور منو أصدر القرار (الأمانة العامة / رئيس الوزراء / المحافظ)")
+
+    # "غداً" تنحسب من يوم نشر الخبر، مو من وقت الفحص.
+    base = published.astimezone(IRAQ_TZ).date() if published else today
+    dates = find_dates(text, base)
+    tomorrow = base + dt.timedelta(days=1)
     mentions_tomorrow = bool(re.search(r"(غداً|غدا|يوم غد|ليوم غد)", text))
     weekday_names = {i for name, i in WEEKDAYS.items() if name in text}
 
@@ -199,23 +318,36 @@ def classify(article_id: str, title: str, body: str, today: dt.date):
         province = ALL_PROVINCES
         reasons.append("مذكورة أكثر من محافظة: " + "، ".join(sorted(provinces)))
 
+    short = hashlib.sha1(article_id.encode("utf-8")).hexdigest()[:10]
     item = {
-        "id": f"pmo-{article_id}",
+        "id": f"{source}-{article_id if article_id.isdigit() else short}",
         "date": (holiday_date or tomorrow).isoformat(),
         "status": "holiday",
         "province": province,
         "titleAr": title[:160] or "قرار رسمي بتعطيل الدوام",
         "textAr": body[:2000],
-        "sourceAr": SOURCE_AR,
-        "sourceKu": SOURCE_KU,
-        "sourceUrl": f"https://pmo.iq/?article={article_id}",
+        "sourceAr": config["nameAr"],
+        "sourceKu": config["nameKu"],
+        "sourceUrl": link if link.startswith("https://") else "",
         "publishedAt": dt.datetime.now(IRAQ_TZ).isoformat(timespec="seconds"),
         "auto": True,
     }
     problems = validate_item(item)
     if problems:
         reasons.extend(problems)
+    # الإعلام الخاص: نزعجك بس إذا الخبر واضح (تاريخ + دوائر الدولة)، غير هذا نتجاهله.
+    if trust == "private":
+        weak = ("ما بيه تاريخ", "يخص المدارس", "ما مذكور تعطيل", "ما يطابق", "التاريخ المكتوب غير")
+        if any(any(w in r for w in weak) for r in reasons):
+            return "ignore", None, "مصدر خاص وخبر مو واضح"
     return ("pending" if reasons else "confirmed"), item, "؛ ".join(reasons)
+
+
+def decision_key(item: dict) -> str:
+    return f"{item['date']}|{item['province']}|{item['status']}"
+
+
+TRUST_RANK = {"official": 0, "state": 1, "private": 2}
 
 
 def load_json(path: pathlib.Path, default):
@@ -231,37 +363,65 @@ def save_json(path: pathlib.Path, data) -> None:
     )
 
 
+def collect(source: str) -> list:
+    config = SOURCES[source]
+    page = fetch(config["url"])
+    return parse_pmo(page) if config["kind"] == "pmo" else parse_rss(page)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--html", help="ملف HTML محلي بدل التحميل")
+    parser.add_argument("--only", help="مصدر واحد (مثل pmo أو ina)")
     parser.add_argument("--today", help="تاريخ اليوم للتجربة YYYY-MM-DD")
     args = parser.parse_args()
 
     today = dt.date.fromisoformat(args.today) if args.today else today_iraq()
     pending_dir = pathlib.Path(os.environ.get("PENDING_DIR", ROOT / "pending_out"))
+    names = [args.only] if args.only else list(SOURCES)
 
-    page = pathlib.Path(args.html).read_text(encoding="utf-8") if args.html else fetch(PMO_URL)
-    articles = parse_pmo(page)
-    if not articles:
-        print("::error::ما لگيت أخبار بصفحة pmo.iq — يمكن الموقع تغيّر شكله")
-        return 2
-
-    first_run = not SEEN_PATH.exists()
-    seen = load_json(SEEN_PATH, {"pmo": []})
-    seen_ids = set(seen.get("pmo", []))
+    seen = load_json(SEEN_PATH, {})
     news = load_json(NEWS_PATH, {"version": 1, "items": []})
+    known_keys = {decision_key(i) for i in news["items"] if "date" in i}
+    known_keys.update(seen.get("_decisions", []))
     existing_ids = {item.get("id") for item in news["items"]}
 
+    candidates, failures, summary = [], [], []
+    for source in names:
+        try:
+            articles = collect(source)
+        except Exception as error:  # noqa: BLE001 — مصدر واحد يفشل ما يوقف البقية
+            failures.append(f"{source}: {error}")
+            continue
+        if not articles:
+            failures.append(f"{source}: ما لگيت أخبار (يمكن الموقع تغيّر)")
+            continue
+        first_run = source not in seen
+        seen_ids = set(seen.get(source, []))
+        new_count = 0
+        for article in articles:
+            if article["guid"] in seen_ids:
+                continue
+            seen_ids.add(article["guid"])
+            new_count += 1
+            if first_run:
+                continue
+            kind, item, reason = classify(
+                article["guid"], article["title"], article["body"], today,
+                source=source, link=article["link"], published=article["published"],
+            )
+            if kind != "ignore" and item and item["id"] not in existing_ids:
+                candidates.append((kind, item, reason, source))
+        seen[source] = list(seen_ids)[-500:]
+        summary.append(f"{source}:{len(articles)}" + ("(أول مرة)" if first_run else f"/جديد {new_count}"))
+
+    # نفس القرار من أكثر من موقع: نخلي الأوثق، ونطلّع المؤكد قبل المشكوك.
+    candidates.sort(key=lambda c: (c[0] != "confirmed", TRUST_RANK[SOURCES[c[3]]["trust"]]))
     published, pending = [], []
-    for article_id, title, body in articles:
-        if article_id in seen_ids:
+    for kind, item, reason, source in candidates:
+        key = decision_key(item)
+        if key in known_keys:
             continue
-        seen_ids.add(article_id)
-        if first_run:
-            continue
-        kind, item, reason = classify(article_id, title, body, today)
-        if kind == "ignore" or item is None or item["id"] in existing_ids:
-            continue
+        known_keys.add(key)
         if kind == "confirmed":
             news["items"].insert(0, item)
             published.append(item)
@@ -271,7 +431,7 @@ def main() -> int:
     if published:
         news["updatedAt"] = dt.datetime.now(IRAQ_TZ).isoformat(timespec="seconds")
         save_json(NEWS_PATH, news)
-    seen["pmo"] = sorted(seen_ids, key=lambda x: int(x) if x.isdigit() else 0)[-500:]
+    seen["_decisions"] = sorted(k for k in known_keys if k >= today.isoformat())[-200:]
     save_json(SEEN_PATH, seen)
     LAST_CHECK_PATH.write_text(today.isoformat() + "\n", encoding="utf-8")
 
@@ -281,14 +441,15 @@ def main() -> int:
             save_json(pending_dir / f"{entry['item']['id']}.json", entry)
 
     print(
-        f"أخبار بالصفحة: {len(articles)} | أول تشغيل: {first_run} | "
-        f"انتشر: {len(published)} | ينتظر موافقة: {len(pending)}"
+        f"المصادر: {' '.join(summary)} | انتشر: {len(published)} | "
+        f"ينتظر موافقة: {len(pending)}"
+        + (f" | فشل: {'؛ '.join(failures)}" if failures else "")
     )
     for item in published:
-        print("  ✅", item["date"], item["province"], item["titleAr"])
+        print("  ✅", item["date"], item["province"], item["sourceAr"], item["titleAr"])
     for entry in pending:
-        print("  ⏳", entry["item"]["titleAr"], "—", entry["reason"])
-    return 0
+        print("  ⏳", entry["item"]["sourceAr"], entry["item"]["titleAr"], "—", entry["reason"])
+    return 2 if len(failures) == len(names) else 0
 
 
 if __name__ == "__main__":

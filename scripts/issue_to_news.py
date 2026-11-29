@@ -18,6 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 FIELDS = {
     "التاريخ": "date",
+    "النوع": "category",
     "الحالة": "status",
     "المحافظة": "province",
     "العنوان": "title",
@@ -64,6 +65,11 @@ def main() -> int:
         "date": date,
         "status": "work" if form.get("status") == "دوام" else "holiday",
         "province": form.get("province", "الكل"),
+        "category": {
+            "المدارس والجامعات": "school",
+            "أوقات الدوام": "hours",
+            "الرواتب": "salary",
+        }.get(form.get("category", ""), "dawam"),
         "titleAr": form.get("title", "")[:160],
         "textAr": form.get("text", "")[:2000],
         "sourceAr": form.get("source", "") or "صاحب التطبيق",

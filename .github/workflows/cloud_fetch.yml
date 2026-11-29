@@ -52,6 +52,7 @@ jobs:
           git add news.json state/seen_cloud.json weather.json state/weather_meta.json
           [ -d pending ] && git add pending
           if git diff --cached --quiet; then echo "ماكو تغيير"; exit 0; fi
+          if git diff --cached --name-only | grep -q '^news.json$'; then echo "announce=1" >> "$GITHUB_OUTPUT"; fi
           git commit -q -m "تحديث تلقائي من GitHub (احتياط)"
           for i in 1 2 3; do
             git pull --rebase -q && git push -q && break
@@ -60,6 +61,12 @@ jobs:
           git fetch -q origin main
           if [ -n "$(git log origin/main..HEAD --oneline)" ]; then echo "::error::الرفع فشل"; exit 1; fi
           if ls pending/*.json >/dev/null 2>&1; then echo "pending=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Announce published news
+        if: steps.push.outputs.announce == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run announce.yml --ref main
 
       - name: Open review requests
         if: steps.push.outputs.pending == '1'

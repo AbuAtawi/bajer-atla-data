@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>باجر عطلة — قرار رسمي</title>
+<meta property="og:title" content="باجر عطلة — اعرف باجر دوام لو عطلة">
+<meta property="og:description" content="قرارات تعطيل الدوام الرسمي بالعراق لكل محافظة، مع المصدر الرسمي.">
+<meta property="og:type" content="website">
+<style>
+  :root { --brand: #0F766E; --ink: #173b39; --muted: #52606a; --bg: #f4f7f7; --card: #fff; --holiday: #15803D; --work: #1D4ED8; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e6efee; --muted: #9fb0ae; --bg: #0b1416; --card: #13201f; --holiday: #4ADE80; --work: #93C5FD; } }
+  body { margin: 0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.7; }
+  main { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; }
+  .card { background: var(--card); border-radius: 20px; padding: 20px; box-shadow: 0 8px 24px rgba(0,0,0,.06); }
+  .pill { display: inline-block; padding: 2px 12px; border-radius: 99px; font-weight: 700; font-size: .85rem; }
+  h1 { font-size: 1.35rem; margin: 12px 0 6px; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .btn { display: block; text-align: center; padding: 14px; border-radius: 14px; font-weight: 700; text-decoration: none; margin-top: 12px; }
+  .primary { background: var(--brand); color: #fff; }
+  .secondary { border: 1px solid var(--brand); color: var(--brand); }
+  p.body { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <span id="status" class="pill"></span>
+    <span id="province" class="pill muted"></span>
+    <h1 id="title">جارِ التحميل…</h1>
+    <div id="date" class="muted"></div>
+    <p id="text" class="body"></p>
+    <div id="source" class="muted"></div>
+    <a id="open" class="btn primary" href="#">افتح بتطبيق باجر عطلة</a>
+    <a class="btn secondary" href="https://play.google.com/store/apps/details?id=com.abualatawi.bajeratla">حمّل التطبيق من Google Play</a>
+  </div>
+  <p class="muted" style="text-align:center;margin-top:16px">تطبيق مستقل وغير حكومي — ارجع دائماً للمصدر الرسمي.</p>
+</main>
+<script>
+(function () {
+  var months = ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'];
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var play = 'https://play.google.com/store/apps/details?id=com.abualatawi.bajeratla';
+  var open = document.getElementById('open');
+  open.href = 'intent://news/' + encodeURIComponent(id) +
+    '#Intent;scheme=bajeratla;package=com.abualatawi.bajeratla;S.browser_fallback_url=' +
+    encodeURIComponent(play) + ';end';
+  function set(elId, text) { document.getElementById(elId).textContent = text; }
+  fetch('https://raw.githubusercontent.com/AbuAtawi/bajer-atla-data/main/news.json', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      var item = (data.items || []).filter(function (i) { return i.id === id; })[0];
+      if (!item) { set('title', 'الخبر مو موجود — يمكن انشال أو تحدّث'); return; }
+      var holiday = item.status === 'holiday';
+      var status = document.getElementById('status');
+      status.textContent = holiday ? 'عطلة رسمية' : 'دوام رسمي';
+      status.style.color = holiday ? 'var(--holiday)' : 'var(--work)';
+      status.style.background = 'rgba(15,118,110,.10)';
+      set('province', item.province === 'الكل' ? 'كل العراق' : item.province);
+      set('title', item.titleAr);
+      var p = (item.date || '').split('-');
+      if (p.length === 3) set('date', Number(p[2]) + ' ' + months[Number(p[1]) - 1] + ' ' + p[0]);
+      set('text', item.textAr || '');
+      set('source', item.sourceAr ? 'المصدر: ' + item.sourceAr : '');
+      document.title = item.titleAr + ' — باجر عطلة';
+    })
+    .catch(function () { set('title', 'تعذّر التحميل — افتح التطبيق للتفاصيل'); });
+})();
+</script>
+</body>
+</html>

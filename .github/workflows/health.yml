@@ -1,0 +1,37 @@
+# إذا الحاسبة ما فحصت الأخبار من أكثر من 12 ساعة → يوصلك تنبيه (Issue).
+# أول ما ترجع تفحص، التنبيه ينسد وحده.
+name: PC health check
+
+on:
+  schedule:
+    - cron: "15 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check heartbeat
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="⚠️ الحاسبة ما فحصت الأخبار من أكثر من 12 ساعة"
+          beat=$(cat state/pc_heartbeat.txt 2>/dev/null || echo "")
+          if [ -z "$beat" ]; then echo "ماكو نبض بعد"; exit 0; fi
+          age=$(( $(date +%s) - $(date -d "$beat" +%s) ))
+          open=$(gh issue list --state open --search "$TITLE in:title" --json number -q '.[0].number')
+          if [ "$age" -gt 43200 ]; then
+            if [ -z "$open" ]; then
+              gh issue create --title "$TITLE" --body "آخر فحص من الحاسبة: $beat
+          تأكد إن الحاسبة شغالة ومسجل دخول. موقع رئاسة الوزراء وواع ودجلة يتفحصون بس من الحاسبة؛ الباقي يتفحص من GitHub عادي.
+          هذا التنبيه ينسد وحده أول ما ترجع الحاسبة تفحص."
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -c "رجعت الحاسبة تفحص ($beat) ✅"
+          fi

@@ -12,6 +12,18 @@ body:
     validations:
       required: true
   - type: dropdown
+    id: category
+    attributes:
+      label: النوع
+      description: "الدوام الرسمي بس يغيّر حالة (باجر دوام لو عطلة). الباقي ينعرض كتنبيه."
+      options:
+        - الدوام الرسمي
+        - المدارس والجامعات
+        - أوقات الدوام
+        - الرواتب
+    validations:
+      required: true
+  - type: dropdown
     id: status
     attributes:
       label: الحالة

@@ -35,6 +35,8 @@ PROVINCE_ALIASES = {
 }
 
 STATUSES = {"holiday", "work"}
+# بس dawam يغيّر حالة الدوام؛ الباقي تنبيهات (مدارس، أوقات دوام، رواتب).
+CATEGORIES = {"dawam", "school", "hours", "salary"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REQUIRED = ["id", "date", "status", "province", "titleAr"]
 
@@ -66,6 +68,9 @@ def validate_item(item) -> list:
     province = item.get("province")
     if province not in PROVINCES and province != ALL_PROVINCES:
         errors.append(f"[{label}] المحافظة '{province}' مو من القائمة")
+    category = item.get("category", "dawam")
+    if category not in CATEGORIES:
+        errors.append(f"[{label}] category لازم وحدة من: dawam, school, hours, salary")
     url = item.get("sourceUrl", "")
     if url and not str(url).startswith("https://"):
         errors.append(f"[{label}] رابط المصدر لازم يبدي بـ https://")

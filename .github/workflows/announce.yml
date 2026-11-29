@@ -1,0 +1,44 @@
+# كل ما ينضاف خبر لـ news.json: يوصلك تنبيه (Issue) + ينشر بتيليگرام إذا مفعّل.
+# تيليگرام يشتغل بس بعد ما تضيف Secrets باسم TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID.
+name: Announce published news
+
+on:
+  push:
+    branches: [main]
+    paths: ["news.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: data-writes
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Announce new items
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/announce.py
+      - name: Save state
+        run: |
+          git config user.name "bajer-atla-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/announced.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "تحديث قائمة الأخبار المعلنة"
+          for i in 1 2 3; do
+            git pull --rebase -q && git push -q && break
+            sleep 5
+          done

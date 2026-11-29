@@ -1,5 +1,15 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-29T00:00:00+03:00",
-  "items": []
+  "updatedAt": "2026-11-29T14:59:32+03:00",
+  "items": [
+    {
+      "id": "manual-2",
+      "date": "2026-12-31",
+      "status": "holiday",
+      "province": "الكل",
+      "titleAr": "تجربة النموذج — لا تنشر",
+      "sourceAr": "صاحب التطبيق",
+      "publishedAt": "2026-11-29T14:59:32+03:00"
+    }
+  ]
 }

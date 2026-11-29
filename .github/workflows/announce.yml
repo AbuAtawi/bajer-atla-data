@@ -1,5 +1,4 @@
-# كل ما ينضاف خبر لـ news.json: يوصلك تنبيه (Issue) + ينشر بتيليگرام إذا مفعّل.
-# تيليگرام يشتغل بس بعد ما تضيف Secrets باسم TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID.
+# كل ما ينضاف خبر لـ news.json: يوصلك تنبيه (Issue) حتى تتأكد منه.
 name: Announce published news
 
 on:
@@ -28,8 +27,6 @@ jobs:
       - name: Announce new items
         env:
           GH_TOKEN: ${{ github.token }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scripts/announce.py
       - name: Save state
         run: |

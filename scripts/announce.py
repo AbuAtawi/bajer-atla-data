@@ -1,18 +1,15 @@
-"""يعلن الأخبار المنشورة الجديدة:
-1) يفتح Issue باسم "📢 انتشر: ..." — توصلك كإشعار بتطبيق GitHub حتى تتأكد منه.
-2) ينشر بقناة تيليگرام — بس إذا انضافت الأسرار TELEGRAM_BOT_TOKEN و TELEGRAM_CHAT_ID.
+"""يعلن الأخبار المنشورة الجديدة: يفتح Issue باسم "📢 انتشر: ..." —
+توصلك كإشعار بتطبيق GitHub حتى تتأكد منه.
 
 أول تشغيل (ماكو state/announced.json): يسجل الموجود بدون إعلان.
 """
 
 import datetime as dt
 import json
-import os
 import pathlib
 import subprocess
 import sys
 import urllib.parse
-import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NEWS = ROOT / "news.json"
@@ -60,22 +57,6 @@ def open_issue(item: dict) -> None:
     )
 
 
-def post_telegram(item: dict) -> None:
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-    chat = os.environ.get("TELEGRAM_CHAT_ID", "")
-    if not token or not chat:
-        return
-    data = urllib.parse.urlencode({
-        "chat_id": chat,
-        "text": message(item),
-        "disable_web_page_preview": "true",
-    }).encode("utf-8")
-    try:
-        urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=data, timeout=20)
-    except Exception as error:  # noqa: BLE001
-        print(f"telegram failed: {type(error).__name__}")
-
-
 def main() -> int:
     items = json.loads(NEWS.read_text(encoding="utf-8")).get("items", [])
     ids = [i["id"] for i in items if isinstance(i, dict) and "id" in i]
@@ -88,7 +69,6 @@ def main() -> int:
     fresh = [i for i in items if isinstance(i, dict) and i.get("id") not in announced]
     for item in fresh:
         open_issue(item)
-        post_telegram(item)
         print("announced", item["id"])
     STATE.write_text(json.dumps(sorted(announced | set(ids))[-1000:], ensure_ascii=False) + "\n", encoding="utf-8")
     return 0

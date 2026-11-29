@@ -66,10 +66,8 @@ def main() -> None:
             raise RuntimeError("news.json طلع بيه غلط — رجعته")
 
         # نبض: GitHub ينبهك إذا الحاسبة ما فحصت من 12 ساعة
-        (REPO / "state" / "pc_heartbeat.txt").write_text(
-            dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes") + "
-", encoding="utf-8"
-        )
+        heartbeat = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")
+        (REPO / "state" / "pc_heartbeat.txt").write_text(heartbeat + chr(10), encoding="utf-8")
         paths = [p for p in ("news.json", "state", "pending") if (REPO / p).exists()]
         run("git", "add", "-A", "--", *paths)
         if run("git", "diff", "--cached", "--quiet").returncode != 0:

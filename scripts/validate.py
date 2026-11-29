@@ -11,6 +11,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
+    # شاشة ويندوز العربية (cp1256) ما تعرف الرموز — نطبع بـ UTF-8
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     path = ROOT / "news.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))

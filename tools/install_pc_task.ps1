@@ -19,4 +19,4 @@ Register-ScheduledTask -TaskName "BajerAtla News" -Action $action -Trigger $trig
     -Settings $settings -Description "سحب قرارات تعطيل الدوام لتطبيق باجر عطلة" -Force | Out-Null
 
 Write-Host "✓ انضافت المهمة 'BajerAtla News' — تشتغل كل نص ساعة."
-Write-Host "  السجل: $env:LOCALAPPDATA\BajerAtla\fetch.log"
+Write-Host "  السجل: $(Join-Path (Split-Path -Parent $PSScriptRoot) 'logs\fetch.log')"

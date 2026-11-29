@@ -1,3 +1,4 @@
 pending_out/
 __pycache__/
 *.pyc
+logs/

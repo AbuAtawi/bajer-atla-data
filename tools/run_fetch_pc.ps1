@@ -2,11 +2,11 @@
 # مواقع الحكومة تمنع خوادم GitHub (برة العراق).
 #   المؤكد  -> news.json مباشرة (التطبيق يشوفه خلال ساعة)
 #   المشكوك -> مجلد pending/ ، وGitHub يفتحله طلب مراجعة (Pull Request)
-# السجل: %LOCALAPPDATA%\BajerAtla\fetch.log
+# السجل: logs\fetch.log داخل هذا المجلد (ما ينرفع لـ GitHub)
 # أوامر git تكتب رسائل عادية على stderr — نعتمد على $LASTEXITCODE بدل Stop
 $ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
-$logDir = Join-Path $env:LOCALAPPDATA "BajerAtla"
+$logDir = Join-Path $repo "logs"
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir "fetch.log"
 

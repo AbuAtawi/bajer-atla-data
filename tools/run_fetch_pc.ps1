@@ -28,6 +28,8 @@ function Find-Python {
 
 try {
     Set-Location $repo
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+    $OutputEncoding = [Text.Encoding]::UTF8
     $env:PYTHONUTF8 = "1"
     $env:PYTHONIOENCODING = "utf-8"
     $env:PENDING_DIR = Join-Path $repo "pending"

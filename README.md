@@ -51,3 +51,6 @@
 
 ## صفحة الخصوصية
 `docs/privacy.html` ← تنعرض على GitHub Pages.
+
+## الطقس
+`weather.json` — من [MET Norway](https://api.met.no) (CC BY 4.0)، يتحدّث كل ساعتين من GitHub لـ 18 محافظة. التطبيق يقرا هذا الملف بدل ما كل موبايل يتصل بخدمة الطقس.

@@ -1,7 +1,7 @@
 # احتياط إذا الحاسبة طافية: GitHub يفحص المصادر اللي يگدر يوصلها كل ساعتين
 # (بالساعات الفردية بتوقيت بغداد — الحاسبة تفحص بالزوجية، فما يتداخلون).
 # رئاسة الوزراء وواع ودجلة يمنعون خوادم GitHub، فهذني بس من الحاسبة.
-name: Cloud fetch (backup)
+name: Cloud fetch (news backup + weather)
 
 on:
   schedule:
@@ -38,13 +38,18 @@ jobs:
       - name: Validate news.json
         run: python scripts/validate.py
 
+      # الطقس من MET Norway (مجاني حتى ويا الإعلانات، بشرط سيرفر وسيط + ذكر المصدر)
+      - name: Fetch weather
+        continue-on-error: true
+        run: python scripts/fetch_weather.py
+
       - name: Commit and push
         id: push
         run: |
           git config user.name "bajer-atla-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -- state/last_check.txt 2>/dev/null || true
-          git add news.json state/seen_cloud.json
+          git add news.json state/seen_cloud.json weather.json state/weather_meta.json
           [ -d pending ] && git add pending
           if git diff --cached --quiet; then echo "ماكو تغيير"; exit 0; fi
           git commit -q -m "تحديث تلقائي من GitHub (احتياط)"

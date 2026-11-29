@@ -90,6 +90,35 @@ SOURCES = {
         "nameAr": "بغداد اليوم",
         "nameKu": "بەغدا ئەمڕۆ",
     },
+    "dijlah": {
+        "kind": "rss",
+        "url": "https://www.dijlah.tv/feed",
+        "trust": "private",
+        "nameAr": "قناة دجلة",
+        "nameKu": "کەناڵی دیجلە",
+    },
+    "alrasheed": {
+        "kind": "rss",
+        "url": "https://alrasheedmedia.com/feed/",
+        "trust": "private",
+        "nameAr": "قناة الرشيد",
+        "nameKu": "کەناڵی ڕەشید",
+    },
+    "almada": {
+        "kind": "rss",
+        "url": "https://almadapaper.net/rss",
+        "trust": "private",
+        "nameAr": "جريدة المدى",
+        "nameKu": "ڕۆژنامەی المدى",
+    },
+    "964": {
+        "kind": "rss",
+        # رابط RSS العام المعلن بصفحتهم الرئيسية
+        "url": "https://964media.com/feed/?for=public&access=dcf191addb8e5554d7986d6603ab8a26583615a3",
+        "trust": "private",
+        "nameAr": "شبكة 964",
+        "nameKu": "تۆڕی 964",
+    },
 }
 
 # كلمات تدل على قرار تعطيل (ضيقة عمداً).
@@ -177,6 +206,10 @@ def parse_pmo(page: str) -> list:
 
 def parse_rss(xml_text: str) -> list:
     """يرجع [{guid, title, body, link, published}] من RSS."""
+    # بعض المواقع تحط كيانات HTML (مثل &nbsp;) بالـ RSS — نصلحها حتى ما يفشل التحليل.
+    xml_text = re.sub(
+        r"&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)", "&amp;", xml_text
+    )
     root = ET.fromstring(xml_text.encode("utf-8"))
     items = []
     for node in root.iter("item"):

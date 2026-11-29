@@ -404,18 +404,26 @@ def collect(source: str) -> list:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", help="مصدر واحد (مثل pmo أو ina)")
+    parser.add_argument("--only", help="مصادر مفصولة بفارزة (مثل pmo,ina)")
+    parser.add_argument("--seen", help="ملف الحالة (الحاسبة state/seen.json، GitHub state/seen_cloud.json)")
     parser.add_argument("--today", help="تاريخ اليوم للتجربة YYYY-MM-DD")
     args = parser.parse_args()
 
     today = dt.date.fromisoformat(args.today) if args.today else today_iraq()
     pending_dir = pathlib.Path(os.environ.get("PENDING_DIR", ROOT / "pending_out"))
-    names = [args.only] if args.only else list(SOURCES)
+    names = [n.strip() for n in args.only.split(",")] if args.only else list(SOURCES)
+    unknown = [n for n in names if n not in SOURCES]
+    if unknown:
+        print(f"مصدر مو معروف: {unknown}")
+        return 2
+    seen_path = ROOT / args.seen if args.seen else SEEN_PATH
 
-    seen = load_json(SEEN_PATH, {})
+    seen = load_json(seen_path, {})
     news = load_json(NEWS_PATH, {"version": 1, "items": []})
     known_keys = {decision_key(i) for i in news["items"] if "date" in i}
-    known_keys.update(seen.get("_decisions", []))
+    # القرارات اللي انشافت من الحاسبة أو من GitHub — حتى ما يتكرر نفس الخبر
+    for state_file in (ROOT / "state").glob("seen*.json"):
+        known_keys.update(load_json(state_file, {}).get("_decisions", []))
     existing_ids = {item.get("id") for item in news["items"]}
 
     candidates, failures, summary = [], [], []
@@ -465,7 +473,7 @@ def main() -> int:
         news["updatedAt"] = dt.datetime.now(IRAQ_TZ).isoformat(timespec="seconds")
         save_json(NEWS_PATH, news)
     seen["_decisions"] = sorted(k for k in known_keys if k >= today.isoformat())[-200:]
-    save_json(SEEN_PATH, seen)
+    save_json(seen_path, seen)
     LAST_CHECK_PATH.write_text(today.isoformat() + "\n", encoding="utf-8")
 
     if pending:

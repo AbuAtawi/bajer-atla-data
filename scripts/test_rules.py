@@ -164,6 +164,25 @@ class RssTest(unittest.TestCase):
         self.assertEqual(items[0]["published"].day, 28)
 
 
+class IssueFormTest(unittest.TestCase):
+    BODY = (
+        "### التاريخ\n\n١/١٢/٢٠٢٦\n\n### الحالة\n\nعطلة\n\n### المحافظة\n\nالبصرة\n\n"
+        "### العنوان\n\nتعطيل الدوام الرسمي في البصرة\n\n### التفاصيل (اختياري)\n\n_No response_\n\n"
+        "### الجهة المصدرة (اختياري)\n\nمحافظ البصرة\n\n### رابط المصدر (اختياري)\n\n_No response_\n"
+    )
+
+    def test_parse_form(self):
+        from issue_to_news import parse_date, parse_form
+        form = parse_form(self.BODY)
+        self.assertEqual(form["province"], "البصرة")
+        self.assertEqual(form["source"], "محافظ البصرة")
+        self.assertNotIn("text", form)
+        self.assertEqual(parse_date(form["date"]), "2026-12-01")
+        self.assertEqual(parse_date("2026-12-01"), "2026-12-01")
+        with self.assertRaises(ValueError):
+            parse_date("باچر")
+
+
 class ValidateTest(unittest.TestCase):
     def test_bad_items_are_reported(self):
         errors = validate_news(

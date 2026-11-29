@@ -1,0 +1,63 @@
+# احتياط إذا الحاسبة طافية: GitHub يفحص المصادر اللي يگدر يوصلها كل ساعتين
+# (بالساعات الفردية بتوقيت بغداد — الحاسبة تفحص بالزوجية، فما يتداخلون).
+# رئاسة الوزراء وواع ودجلة يمنعون خوادم GitHub، فهذني بس من الحاسبة.
+name: Cloud fetch (backup)
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: data-writes
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Fetch reachable sources
+        env:
+          PENDING_DIR: pending
+        run: >
+          python scripts/fetch_official.py
+          --only sabaah,sumaria,shafaq,baghdadtoday,alrasheed,almada,964
+          --seen state/seen_cloud.json
+
+      - name: Validate news.json
+        run: python scripts/validate.py
+
+      - name: Commit and push
+        id: push
+        run: |
+          git config user.name "bajer-atla-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -- state/last_check.txt 2>/dev/null || true
+          git add news.json state/seen_cloud.json
+          [ -d pending ] && git add pending
+          if git diff --cached --quiet; then echo "ماكو تغيير"; exit 0; fi
+          git commit -q -m "تحديث تلقائي من GitHub (احتياط)"
+          for i in 1 2 3; do
+            git pull --rebase -q && git push -q && break
+            sleep 5
+          done
+          git fetch -q origin main
+          if [ -n "$(git log origin/main..HEAD --oneline)" ]; then echo "::error::الرفع فشل"; exit 1; fi
+          if ls pending/*.json >/dev/null 2>&1; then echo "pending=1" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Open review requests
+        if: steps.push.outputs.pending == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run review.yml --ref main

@@ -1,0 +1,69 @@
+name: "📢 نشر خبر"
+description: "انشر قرار عطلة أو دوام للتطبيق (لصاحب التطبيق فقط)"
+title: "خبر: "
+labels: ["خبر"]
+body:
+  - type: input
+    id: date
+    attributes:
+      label: التاريخ
+      description: "يوم العطلة، مثل 1/12/2026"
+      placeholder: "1/12/2026"
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: الحالة
+      options:
+        - عطلة
+        - دوام
+    validations:
+      required: true
+  - type: dropdown
+    id: province
+    attributes:
+      label: المحافظة
+      options:
+        - الكل
+        - بغداد
+        - البصرة
+        - نينوى
+        - أربيل
+        - السليمانية
+        - دهوك
+        - كركوك
+        - الأنبار
+        - النجف
+        - كربلاء
+        - بابل
+        - ديالى
+        - واسط
+        - ميسان
+        - ذي قار
+        - المثنى
+        - صلاح الدين
+        - القادسية
+    validations:
+      required: true
+  - type: input
+    id: title
+    attributes:
+      label: العنوان
+      placeholder: "تعطيل الدوام الرسمي يوم الثلاثاء"
+    validations:
+      required: true
+  - type: textarea
+    id: text
+    attributes:
+      label: التفاصيل (اختياري)
+  - type: input
+    id: source
+    attributes:
+      label: الجهة المصدرة (اختياري)
+      placeholder: "الأمانة العامة لمجلس الوزراء"
+  - type: input
+    id: url
+    attributes:
+      label: رابط المصدر (اختياري)
+      placeholder: "https://..."

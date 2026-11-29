@@ -1,0 +1,22 @@
+# فحص يدوي: هل خوادم GitHub تگدر توصل للمواقع الرسمية؟
+name: Diagnose sources
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Try official sites
+        run: |
+          UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+          for url in https://pmo.iq/ https://www.pmo.iq/ https://cabinet.iq/ar https://www.ina.iq/ https://moedu.gov.iq/; do
+            code=$(curl -sS -L -m 40 -A "$UA" -H "Accept-Language: ar-IQ,ar;q=0.9" -o /tmp/p.html -w "%{http_code}" "$url" 2>&1 || true)
+            size=$(wc -c < /tmp/p.html 2>/dev/null || echo 0)
+            echo "$url -> HTTP $code, $size bytes"
+          done

@@ -3,7 +3,8 @@
 #   المؤكد  -> news.json مباشرة (التطبيق يشوفه خلال ساعة)
 #   المشكوك -> مجلد pending/ ، وGitHub يفتحله طلب مراجعة (Pull Request)
 # السجل: %LOCALAPPDATA%\BajerAtla\fetch.log
-$ErrorActionPreference = "Stop"
+# أوامر git تكتب رسائل عادية على stderr — نعتمد على $LASTEXITCODE بدل Stop
+$ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $env:LOCALAPPDATA "BajerAtla"
 New-Item -ItemType Directory -Force $logDir | Out-Null
@@ -45,7 +46,8 @@ try {
         throw "news.json طلع بيه غلط — رجعته"
     }
 
-    git add news.json state pending 2>&1 | Out-Null
+    $paths = @("news.json", "state", "pending") | Where-Object { Test-Path $_ }
+    git add -A -- $paths 2>&1 | Out-Null
     git diff --cached --quiet
     if ($LASTEXITCODE -ne 0) {
         git commit -q -m "تحديث تلقائي من الحاسبة" 2>&1 | Out-Null

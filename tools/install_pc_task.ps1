@@ -1,0 +1,21 @@
+﻿# يضيف مهمة بـ "جدولة المهام" بويندوز: تشغّل run_fetch_pc.ps1 كل نص ساعة
+# (بس لما تكون مسجل دخول بالحاسبة)، وبدون ما تطلع نافذة.
+# التشغيل:  powershell -ExecutionPolicy Bypass -File F:\my_app\bajer_atla_data\tools\install_pc_task.ps1
+# الإلغاء:  powershell -Command "Unregister-ScheduledTask -TaskName 'BajerAtla News' -Confirm:$false"
+$ErrorActionPreference = "Stop"
+$script = Join-Path $PSScriptRoot "run_fetch_pc.ps1"
+if (-not (Test-Path $script)) { throw "ما لگيت $script" }
+
+$action = New-ScheduledTaskAction -Execute "conhost.exe" `
+    -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`""
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
+    -RepetitionInterval (New-TimeSpan -Minutes 30)
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10) `
+    -MultipleInstances IgnoreNew
+
+Register-ScheduledTask -TaskName "BajerAtla News" -Action $action -Trigger $trigger `
+    -Settings $settings -Description "سحب قرارات تعطيل الدوام لتطبيق باجر عطلة" -Force | Out-Null
+
+Write-Host "✓ انضافت المهمة 'BajerAtla News' — تشتغل كل نص ساعة."
+Write-Host "  السجل: $env:LOCALAPPDATA\BajerAtla\fetch.log"

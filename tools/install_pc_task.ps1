@@ -1,13 +1,14 @@
 ﻿# يضيف مهمة بـ "جدولة المهام" بويندوز: تشغّل run_fetch_pc.ps1 كل نص ساعة
-# (بس لما تكون مسجل دخول بالحاسبة)، وبدون ما تطلع نافذة.
+# (بس لما تكون مسجل دخول بالحاسبة)، بنافذة مخفية.
 # التشغيل:  powershell -ExecutionPolicy Bypass -File F:\my_app\bajer_atla_data\tools\install_pc_task.ps1
 # الإلغاء:  powershell -Command "Unregister-ScheduledTask -TaskName 'BajerAtla News' -Confirm:$false"
 $ErrorActionPreference = "Stop"
 $script = Join-Path $PSScriptRoot "run_fetch_pc.ps1"
 if (-not (Test-Path $script)) { throw "ما لگيت $script" }
 
-$action = New-ScheduledTaskAction -Execute "conhost.exe" `
-    -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`""
+$action = New-ScheduledTaskAction -Execute "powershell.exe" `
+    -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`"" `
+    -WorkingDirectory (Split-Path -Parent $PSScriptRoot)
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes 30)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `

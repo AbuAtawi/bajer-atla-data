@@ -1,5 +1,5 @@
-﻿# يضيف مهمة بـ "جدولة المهام" بويندوز: تشغّل run_fetch_pc.pyw 6 مرات باليوم
-# (3 الصبح و3 بالليل — غيّر الأوقات من القائمة $times تحت)
+﻿# يضيف مهمة بـ "جدولة المهام" بويندوز: تشغّل run_fetch_pc.pyw كل ساعتين
+# (غيّر $everyHours تحت إذا تريد غير فترة). إذا الحاسبة كانت طافية، تفحص أول ما تشتغل.
 # تشتغل بـ pythonw.exe — بدون أي نافذة سوداء.
 # التشغيل:  powershell -ExecutionPolicy Bypass -File F:\my_app\bajer_atla_data\tools\install_pc_task.ps1
 # الإلغاء:  powershell -Command "Unregister-ScheduledTask -TaskName 'BajerAtla News' -Confirm:$false"
@@ -22,9 +22,10 @@ if (-not $pythonw) {
 }
 if (-not $pythonw) { throw "ما لگيت pythonw.exe — نصّب Python من python.org" }
 
-$times = @("6:00", "7:00", "9:00", "20:00", "22:00", "23:30")
+$everyHours = 2
 $action = New-ScheduledTaskAction -Execute $pythonw -Argument "`"$script`"" -WorkingDirectory $repo
-$trigger = $times | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date `
+    -RepetitionInterval (New-TimeSpan -Hours $everyHours)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10) `
     -MultipleInstances IgnoreNew
@@ -32,5 +33,5 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatt
 Register-ScheduledTask -TaskName "BajerAtla News" -Action $action -Trigger $trigger `
     -Settings $settings -Description "سحب قرارات تعطيل الدوام لتطبيق باجر عطلة" -Force | Out-Null
 
-Write-Host "✓ انضافت المهمة 'BajerAtla News' — تشتغل يومياً: $($times -join '، ') (بدون نافذة)"
+Write-Host "✓ انضافت المهمة 'BajerAtla News' — تشتغل كل $everyHours ساعات (بدون نافذة)"
 Write-Host "  السجل: $(Join-Path $repo 'logs\fetch.log')"

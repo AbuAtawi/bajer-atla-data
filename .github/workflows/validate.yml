@@ -1,0 +1,23 @@
+# يفحص news.json عند أي تعديل يدوي أو Pull Request — الملف الخربان ما يوصل للتطبيق.
+name: Validate news
+
+on:
+  push:
+    paths: ["news.json", "scripts/**"]
+  pull_request:
+    paths: ["news.json", "scripts/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python scripts/validate.py
+      - run: python -m unittest discover -s scripts -p "test_*.py"

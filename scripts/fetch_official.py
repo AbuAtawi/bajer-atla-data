@@ -125,7 +125,13 @@ SOURCES = {
 HOLIDAY_WORDS = ["تعطيل الدوام", "تعطيل دوام", "تعليق الدوام", "عطلة رسمية"]
 # الخبر يخص الدوائر الحكومية مو بس المدارس.
 GOV_WORDS = ["الدوام الرسمي", "الدوائر", "الوزارات", "مؤسسات الدولة", "دوائر الدولة"]
-SCHOOL_WORDS = ["المدارس", "الدوام المدرسي", "الطلبة", "الجامعات"]
+# "الدوام الرسمي في المدارس" يخص المدارس بس — هذني الكلمات بس تثبت إنه للدوائر.
+STRONG_GOV_WORDS = ["الدوائر", "الوزارات", "مؤسسات الدولة", "دوائر الدولة"]
+SCHOOL_WORDS = ["المدارس", "الدوام المدرسي", "الطلبة", "الجامعات", "وزير التربية",
+                "وزارة التربية", "مديرية التربية", "مديرية تربية", "المديرية العامة للتربية"]
+# جهات تعطّل المدارس بس (تنحسب جهة رسمية لخبر المدارس).
+SCHOOL_AUTHORITY_WORDS = ["وزير التربية", "وزارة التربية", "مديرية التربية", "مديرية تربية",
+                          "المديرية العامة للتربية", "وزير التعليم العالي", "وزارة التعليم العالي"]
 EXCEPT_WORDS = ["عدا", "باستثناء", "ما عدا", "استثناء"]
 ALL_WORDS = ["جميع المحافظات", "كافة المحافظات", "عموم العراق", "جميع أنحاء العراق"]
 # جهات تصدر قرار التعطيل — إعلام الدولة لازم ينسب الخبر لوحدة منها.
@@ -302,7 +308,11 @@ def classify(
         reasons.append(f"مصدر خاص ({config['nameAr']}) — لازم تتأكد من الجهة الرسمية")
     if speculative:
         reasons.append("بيه كلمات تخمين أو نفي")
-    if trust == "state" and not any(word in text for word in AUTHORITY_WORDS):
+    has_school = any(word in text for word in SCHOOL_WORDS)
+    has_gov = any(word in text for word in GOV_WORDS)
+    school_only = has_school and not any(word in text for word in STRONG_GOV_WORDS)
+    authorities = AUTHORITY_WORDS + (SCHOOL_AUTHORITY_WORDS if school_only else [])
+    if trust == "state" and not any(word in text for word in authorities):
         reasons.append("ما مذكور منو أصدر القرار (الأمانة العامة / رئيس الوزراء / المحافظ)")
 
     # "غداً" تنحسب من يوم نشر الخبر، مو من وقت الفحص.
@@ -333,10 +343,10 @@ def classify(
         if mentions_tomorrow and dates and tomorrow not in dates:
             reasons.append("يكول غداً بس التاريخ المكتوب غير")
 
-    has_school = any(word in text for word in SCHOOL_WORDS)
-    has_gov = any(word in text for word in GOV_WORDS)
-    if has_school and not has_gov:
-        reasons.append("يمكن يخص المدارس بس، مو الدوائر")
+    # خبر المدارس ينتشر بنوع "مدارس" (يبين بالأخبار، وما يغيّر حالة اليوم للدوائر).
+    # يبقى يحتاج موافقتك حتى ما ينتشر قرار عام بالغلط كأنه للمدارس بس.
+    if school_only:
+        reasons.append("يبين يخص المدارس بس — ينتشر بنوع «مدارس»؛ إذا يشمل الدوائر اكتب /نشر دوام")
     if "تعطيل الدوام" not in text and "تعطيل دوام" not in text and not has_gov:
         reasons.append("ما مذكور تعطيل الدوام الرسمي بوضوح")
 
@@ -365,12 +375,14 @@ def classify(
         "publishedAt": dt.datetime.now(IRAQ_TZ).isoformat(timespec="seconds"),
         "auto": True,
     }
+    if school_only:
+        item["category"] = "school"
     problems = validate_item(item)
     if problems:
         reasons.extend(problems)
     # الإعلام الخاص: نزعجك بس إذا الخبر واضح (تاريخ + دوائر الدولة)، غير هذا نتجاهله.
     if trust == "private":
-        weak = ("ما بيه تاريخ", "يخص المدارس", "ما مذكور تعطيل", "ما يطابق", "التاريخ المكتوب غير")
+        weak = ("ما بيه تاريخ", "ما مذكور تعطيل", "ما يطابق", "التاريخ المكتوب غير")
         if any(any(w in r for w in weak) for r in reasons):
             return "ignore", None, "مصدر خاص وخبر مو واضح"
     return ("pending" if reasons else "confirmed"), item, "؛ ".join(reasons)

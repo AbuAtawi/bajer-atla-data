@@ -1,0 +1,88 @@
+# قرارك على طلب مراجعة: تعليق /نشر ينشر الخبر (ويا تعديل اختياري)، /رفض يسد الطلب.
+# المستودع عام: بس تعليق صاحب المستودع ينحسب.
+name: Review decision
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: data-writes
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    if: >
+      github.event.comment.user.login == github.repository_owner &&
+      !github.event.issue.pull_request &&
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'مراجعة') &&
+      (contains(github.event.comment.body, '/نشر') || contains(github.event.comment.body, '/رفض') ||
+       contains(github.event.comment.body, '/publish') || contains(github.event.comment.body, '/reject'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Apply decision
+        id: decide
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set +e
+          python scripts/approve_issue.py > result.txt
+          code=$?
+          set -e
+          cat result.txt
+          if [ $code -eq 0 ] && ! git diff --quiet news.json; then python scripts/validate.py; fi
+
+      - name: Commit and push
+        if: steps.decide.outputs.action == 'publish'
+        id: push
+        run: |
+          git config user.name "bajer-atla-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add news.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "نشر بعد المراجعة #${{ github.event.issue.number }}"
+          for i in 1 2 3; do
+            git pull --rebase -q && git push -q && break
+            sleep 5
+          done
+          git fetch -q origin main
+          if [ -n "$(git log origin/main..HEAD --oneline)" ]; then echo "::error::الرفع فشل"; exit 1; fi
+          echo "announce=1" >> "$GITHUB_OUTPUT"
+
+      - name: Reply on the issue
+        if: always() && steps.decide.outputs.action != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          ACTION: ${{ steps.decide.outputs.action }}
+          PUSHED: ${{ steps.push.outcome }}
+        run: |
+          if [ "$ACTION" = "publish" ] && [ "$PUSHED" != "success" ]; then
+            echo "❌ ما انتشر (فشل الفحص أو الرفع) — شوف تفاصيل الـ Actions وجرّب /نشر مرة ثانية." > result.txt
+            ACTION=error
+          fi
+          gh issue comment "$NUMBER" --body-file result.txt
+          case "$ACTION" in
+            publish) gh issue close "$NUMBER" --reason completed ;;
+            reject)  gh issue close "$NUMBER" --reason "not planned" ;;
+          esac
+
+      - name: Announce
+        if: steps.push.outputs.announce == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run announce.yml --ref main || true

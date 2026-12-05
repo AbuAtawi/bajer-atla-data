@@ -194,5 +194,81 @@ class ValidateTest(unittest.TestCase):
         self.assertTrue(any("المحافظة" in e for e in errors))
 
 
+class SchoolNewsTest(unittest.TestCase):
+    # الخبر الحقيقي اللي فات (السومرية، ليلة الأربعاء 2/12/2026)
+    TITLE = "وزير التربية يقرر تعطيل الدوام الرسمي في المدارس يوم غد الخميس"
+    BODY = ("قرر وزير التربية عبد الكريم عبطان، تعطيل الدوام الرسمي في المدارس "
+            "يوم غد الخميس في جميع المحافظات")
+    PUBLISHED = dt.datetime(2026, 12, 2, 19, 16, tzinfo=dt.timezone.utc)  # 10:16 بالليل بغداد
+
+    def test_minister_of_education_holiday_is_school_and_pending(self):
+        kind, item, reason = classify(
+            "s1", self.TITLE, self.BODY, dt.date(2026, 12, 2), source="sumaria",
+            link="https://www.alsumaria.tv/news/1", published=self.PUBLISHED,
+        )
+        self.assertEqual(kind, "pending")
+        self.assertEqual(item["category"], "school")
+        self.assertEqual(item["date"], "2026-12-03")
+        self.assertEqual(item["province"], "الكل")
+        self.assertIn("المدارس", reason)
+
+    def test_state_media_accepts_education_ministry_as_authority(self):
+        kind, item, reason = classify(
+            "s2", self.TITLE, self.BODY, dt.date(2026, 12, 2), source="ina",
+            published=self.PUBLISHED,
+        )
+        self.assertNotIn("منو أصدر", reason)
+        self.assertEqual(item["category"], "school")
+
+    def test_general_decision_mentioning_schools_stays_dawam(self):
+        kind, item, reason = classify(
+            "s3",
+            "الأمانة العامة لمجلس الوزراء تعلن تعطيل الدوام الرسمي يوم الثلاثاء 1/12/2026",
+            "تعطيل الدوام الرسمي في دوائر الدولة والمدارس والجامعات في جميع المحافظات",
+            TODAY,
+        )
+        self.assertEqual(kind, "confirmed", reason)
+        self.assertNotIn("category", item)
+
+
+class ApproveIssueTest(unittest.TestCase):
+    ITEM = {
+        "id": "sumaria-abc", "date": "2026-12-03", "status": "holiday", "province": "الكل",
+        "titleAr": "تعطيل الدوام في المدارس", "textAr": "نص بيه --> علامة", "category": "school",
+        "sourceAr": "السومرية", "sourceUrl": "https://www.alsumaria.tv/news/1", "auto": True,
+    }
+
+    def test_item_round_trips_through_issue_body(self):
+        from approve_issue import extract_item
+        from review_body import build
+        body = build({"item": self.ITEM, "reason": "مصدر خاص"}, "@owner")
+        self.assertEqual(body[body.find("<!-- ITEM"):].count("-->"), 1)  # بس نهاية التعليق
+        self.assertEqual(extract_item(body), self.ITEM)
+
+    def test_parse_command(self):
+        from approve_issue import parse_command
+        self.assertEqual(parse_command("/نشر"), ("publish", []))
+        self.assertEqual(parse_command("تمام" + chr(13) + chr(10) + "/نشر ٢٠٢٦-١٢-٠٤ بغداد"),
+                         ("publish", ["2026-12-04", "بغداد"]))
+        self.assertEqual(parse_command("/رفض"), ("reject", []))
+        self.assertEqual(parse_command("شكراً"), ("none", []))
+
+    def test_apply_edits(self):
+        from approve_issue import apply_edits
+        item = dict(self.ITEM)
+        self.assertEqual(apply_edits(item, ["2026-12-4", "ذي", "قار", "دوام"]), [])
+        self.assertEqual((item["date"], item["province"], item["category"]),
+                         ("2026-12-04", "ذي قار", "dawam"))
+        self.assertEqual(apply_edits(item, ["الكل"]), [])
+        self.assertEqual(item["province"], "الكل")
+        self.assertEqual(apply_edits(item, ["باچر"]), ["باچر"])
+
+    def test_past_date_is_refused(self):
+        import approve_issue
+        ok, message = approve_issue.publish(dict(self.ITEM), dt.date(2026, 12, 5))
+        self.assertFalse(ok)
+        self.assertIn("فات", message)
+
+
 if __name__ == "__main__":
     unittest.main()

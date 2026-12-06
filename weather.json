@@ -19,12 +19,12 @@
       }
     },
     "نينوى": {
-      "temp": 6.8,
+      "temp": 6.9,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 6,
-        "max": 13,
-        "symbol": "rainshowers"
+        "max": 12,
+        "symbol": "rain"
       }
     },
     "أربيل": {

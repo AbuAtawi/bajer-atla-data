@@ -1,11 +1,11 @@
-# احتياط إذا الحاسبة طافية: GitHub يفحص المصادر اللي يگدر يوصلها كل ساعتين
-# (بالساعات الفردية بتوقيت بغداد — الحاسبة تفحص بالزوجية، فما يتداخلون).
+# GitHub يفحص المصادر اللي يگدر يوصلها كل ساعة (بالدقيقة 30، حتى ما يتصادم ويا
+# الحاسبة اللي تفحص على راس الساعة) — فالأخبار تنتشر بنفس السرعة حتى لو الحاسبة طافية.
 # رئاسة الوزراء وواع ودجلة يمنعون خوادم GitHub، فهذني بس من الحاسبة.
 name: Cloud fetch (news backup + weather)
 
 on:
   schedule:
-    - cron: "0 */2 * * *"
+    - cron: "30 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -37,9 +37,14 @@ jobs:
         run: python scripts/validate.py
 
       # الطقس من MET Norway (مجاني حتى ويا الإعلانات، بشرط سيرفر وسيط + ذكر المصدر)
+      # الطقس يكفي كل ساعتين (ما نثقّل على MET Norway)
       - name: Fetch weather
         continue-on-error: true
-        run: python scripts/fetch_weather.py
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ $(( 10#$(date -u +%H) % 2 )) -ne 0 ]; then
+            echo "الطقس بالساعة الجاية"; exit 0
+          fi
+          python scripts/fetch_weather.py
 
       - name: Commit and push
         id: push

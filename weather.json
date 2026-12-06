@@ -10,7 +10,7 @@
       }
     },
     "البصرة": {
-      "temp": 15.4,
+      "temp": 15.9,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 12,
@@ -127,7 +127,7 @@
       }
     },
     "ذي قار": {
-      "temp": 12.7,
+      "temp": 13.3,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 10,
@@ -163,7 +163,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-06T22:32+03:00",
+  "updatedAt": "2026-12-06T22:43+03:00",
   "source": "MET Norway",
   "license": "CC BY 4.0"
 }

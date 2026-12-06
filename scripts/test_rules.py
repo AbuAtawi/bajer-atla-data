@@ -307,5 +307,46 @@ class ProvinceSplitTest(unittest.TestCase):
         self.assertTrue(is_soft("مصدر خاص (السومرية) — لازم تتأكد من الجهة الرسمية؛ يبين يخص المدارس بس (ينتشر بنوع مدارس)"))
         self.assertFalse(is_soft("مصدر خاص (السومرية)؛ بيه استثناء (عدا/باستثناء)"))
 
+class DayNameTest(unittest.TestCase):
+    TUESDAY_NIGHT = dt.datetime(2026, 12, 1, 18, 0, tzinfo=dt.timezone.utc)  # الثلاثاء 9 بالليل بغداد
+
+    def test_next_weekday_becomes_date(self):
+        kind, item, reason = classify(
+            "d1", "محافظ البصرة يقرر تعطيل الدوام الرسمي يوم الخميس المقبل",
+            "تعطيل الدوام الرسمي في دوائر الدولة يوم الخميس", dt.date(2026, 12, 1),
+            source="ina", published=self.TUESDAY_NIGHT,
+        )
+        self.assertEqual(item["date"], "2026-12-03")
+        self.assertEqual(kind, "pending")
+        from fetch_official import is_soft
+        self.assertTrue(is_soft(reason), reason)
+
+    def test_baghdad_is_not_tomorrow(self):
+        kind, item, reason = classify(
+            "d2", "محافظ بغداد يقرر تعطيل الدوام الرسمي", "تعطيل الدوام في دوائر الدولة",
+            dt.date(2026, 12, 1), source="ina", published=self.TUESDAY_NIGHT,
+        )
+        self.assertIn("ما بيه تاريخ صريح", reason)
+
+    def test_today_decision(self):
+        morning = dt.datetime(2026, 12, 6, 4, 0, tzinfo=dt.timezone.utc)  # الأحد 7 الصبح
+        kind, item, reason = classify(
+            "d3", "تعطيل الدوام الرسمي اليوم الأحد في ذي قار بسبب الأمطار",
+            "قرر محافظ ذي قار تعطيل الدوام الرسمي في الدوائر اليوم الأحد",
+            dt.date(2026, 12, 6), source="ina", published=morning,
+        )
+        self.assertEqual(item["date"], "2026-12-06")
+        self.assertEqual(item["province"], "ذي قار")
+        self.assertIn("كلمة اليوم", reason)
+
+    def test_events_word_is_not_sunday(self):
+        kind, item, reason = classify(
+            "d4", "تعطيل الدوام الرسمي غداً في دوائر الدولة بسبب الأحداث",
+            "قرر مجلس الوزراء تعطيل الدوام الرسمي غداً", dt.date(2026, 12, 1),
+            source="ina", published=self.TUESDAY_NIGHT,
+        )
+        self.assertEqual(kind, "confirmed", reason)
+        self.assertEqual(item["date"], "2026-12-02")
+
 if __name__ == "__main__":
     unittest.main()

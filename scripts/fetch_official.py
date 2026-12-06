@@ -320,8 +320,11 @@ def classify(
     base = published.astimezone(IRAQ_TZ).date() if published else today
     dates = find_dates(text, base)
     tomorrow = base + dt.timedelta(days=1)
-    mentions_tomorrow = bool(re.search(r"(غداً|غدا|يوم غد|ليوم غد)", text))
-    weekday_names = {i for name, i in WEEKDAYS.items() if name in text}
+    # كلمات كاملة بس: "غدا" داخل "بغداد" و"الأحد" داخل "الأحداث" ما تنحسب.
+    mentions_tomorrow = bool(re.search(r"(?<!\w)(?:غداً|غدا|غد)(?!\w)", text))
+    weekday_names = {i for name, i in WEEKDAYS.items() if re.search(rf"(?<!\w){name}(?!\w)", text)}
+    # "تعطيل الدوام ... اليوم" (قرار الصبح لنفس اليوم)
+    mentions_today = bool(re.search(r"(?:تعطيل|تعليق)\s+(?:ال)?دوام[^.؟!\n]{0,40}?(?<!\w)اليوم(?!\w)", text))
 
     holiday_date = None
     if len(dates) == 1:
@@ -333,6 +336,19 @@ def classify(
         holiday_date = tomorrow
         if weekday_names and tomorrow.weekday() not in weekday_names:
             reasons.append("اسم اليوم بالخبر ما يطابق باجر")
+    elif mentions_today:
+        holiday_date = base
+        reasons.append("التاريخ من كلمة اليوم (ماكو تاريخ مكتوب)")
+        if weekday_names and base.weekday() not in weekday_names:
+            reasons.append("اسم اليوم بالخبر ما يطابق اليوم")
+    elif len(weekday_names) == 1:
+        # "يوم الخميس" / "الخميس المقبل" = أقرب خميس بعد يوم نشر الخبر
+        ahead = (next(iter(weekday_names)) - base.weekday()) % 7
+        if ahead == 0:
+            reasons.append("ما بيه تاريخ صريح")
+        else:
+            holiday_date = base + dt.timedelta(days=ahead)
+            reasons.append("التاريخ من اسم اليوم (ماكو تاريخ مكتوب)")
     else:
         reasons.append("ما بيه تاريخ صريح")
 
@@ -398,7 +414,7 @@ def decision_key(item: dict) -> str:
 
 # أسباب "خفيفة": الخبر ينتشر وحده إذا أكّده مصدر ثاني مستقل.
 # أي سبب غيرها (تخمين، استثناء، تاريخ مو واضح...) = ما ينتشر أبداً.
-SOFT_REASONS = ("مصدر خاص", "منو أصدر", "يخص المدارس", "عدة محافظات")
+SOFT_REASONS = ("مصدر خاص", "منو أصدر", "يخص المدارس", "عدة محافظات", "التاريخ من")
 MIN_SOURCES = 2
 
 

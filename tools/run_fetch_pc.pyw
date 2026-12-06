@@ -3,7 +3,7 @@
 يشتغل بـ pythonw.exe (نسخة بايثون بدون شاشة سوداء) من "جدولة المهام".
 نفس عمل run_fetch_pc.ps1:
   1) git pull
-  2) scripts/fetch_official.py  (المؤكد -> news.json، المشكوك -> pending/)
+  2) scripts/fetch_official.py  (المؤكد -> news.json، المشكوك ينتظر مصدر ثاني بـ state/)
   3) scripts/validate.py        (إذا الملف بيه غلط يرجّعه)
   4) git commit + push إذا أكو تغيير
 السجل: logs/fetch.log داخل هذا المجلد.
@@ -29,7 +29,7 @@ def log(text: str) -> None:
 
 def run(*args: str) -> subprocess.CompletedProcess:
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
-               PENDING_DIR=str(REPO / "pending"), GIT_TERMINAL_PROMPT="0")
+               GIT_TERMINAL_PROMPT="0")
     return subprocess.run(
         list(args), cwd=REPO, env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=300,
@@ -65,10 +65,10 @@ def main() -> None:
             run("git", "checkout", "--", "news.json")
             raise RuntimeError("news.json طلع بيه غلط — رجعته")
 
-        # نبض: GitHub ينبهك إذا الحاسبة ما فحصت من 12 ساعة
+        # آخر مرة فحصت الحاسبة (للمعلومة بس — ماكو تنبيهات)
         heartbeat = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")
         (REPO / "state" / "pc_heartbeat.txt").write_text(heartbeat + chr(10), encoding="utf-8")
-        paths = [p for p in ("news.json", "state", "pending") if (REPO / p).exists()]
+        paths = [p for p in ("news.json", "state") if (REPO / p).exists()]
         run("git", "add", "-A", "--", *paths)
         if run("git", "diff", "--cached", "--quiet").returncode != 0:
             run("git", "commit", "-q", "-m", "تحديث تلقائي من الحاسبة")

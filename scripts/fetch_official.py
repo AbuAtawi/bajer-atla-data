@@ -9,8 +9,10 @@
 - "مؤكد" ينضاف لـ news.json مباشرة، فقط إذا:
   المصدر رسمي أو إعلام دولة + "تعطيل الدوام" + تاريخ صريح قريب + محافظة واضحة
   + (لإعلام الدولة) الخبر ينسب القرار لجهة رسمية (الأمانة العامة / رئيس الوزراء / محافظ ...).
-- غير هذا ينكتب بـ PENDING_DIR (طلب مراجعة). الإعلام الخاص دائماً مراجعة، ما ينشر وحده.
-- نفس القرار من أكثر من موقع ينحسب مرة وحدة (التاريخ + المحافظة).
+- غير هذا: إذا السبب "خفيف" (مصدر خاص، ما مذكور منو أصدر، مدارس، عدة محافظات)
+  ينتظر بـ state/candidates*.json، وأول ما يأكده موقع ثاني مستقل ينتشر وحده.
+  إذا السبب ثقيل (تخمين، نفي، استثناء، تاريخ مو واضح...) ينترك — ماكو طلب موافقة.
+- نفس القرار من أكثر من موقع ينحسب مرة وحدة (التاريخ + المحافظة + النوع).
 - أول مرة يشوف مصدر: يسجل أخباره كـ "مشافة" بدون نشر، حتى ما تنعاد أخبار قديمة.
 
 الاستخدام:
@@ -24,7 +26,6 @@ import email.utils
 import hashlib
 import html as htmllib
 import json
-import os
 import pathlib
 import re
 import sys
@@ -344,9 +345,9 @@ def classify(
             reasons.append("يكول غداً بس التاريخ المكتوب غير")
 
     # خبر المدارس ينتشر بنوع "مدارس" (يبين بالأخبار، وما يغيّر حالة اليوم للدوائر).
-    # يبقى يحتاج موافقتك حتى ما ينتشر قرار عام بالغلط كأنه للمدارس بس.
+    # يحتاج تأكيد من مصدر ثاني حتى ما ينتشر قرار عام بالغلط كأنه للمدارس بس.
     if school_only:
-        reasons.append("يبين يخص المدارس بس — ينتشر بنوع «مدارس»؛ إذا يشمل الدوائر اكتب /نشر دوام")
+        reasons.append("يبين يخص المدارس بس (ينتشر بنوع مدارس)")
     if "تعطيل الدوام" not in text and "تعطيل دوام" not in text and not has_gov:
         reasons.append("ما مذكور تعطيل الدوام الرسمي بوضوح")
 
@@ -358,8 +359,9 @@ def classify(
     elif len(provinces) == 1:
         province = next(iter(provinces))
     else:
+        # عدة محافظات (مثل زيارة الأربعين): ينقسم لخبر لكل محافظة بالـ main
         province = ALL_PROVINCES
-        reasons.append("مذكورة أكثر من محافظة: " + "، ".join(sorted(provinces)))
+        reasons.append("عدة محافظات: " + "، ".join(sorted(provinces)))
 
     short = hashlib.sha1(article_id.encode("utf-8")).hexdigest()[:10]
     item = {
@@ -377,6 +379,8 @@ def classify(
     }
     if school_only:
         item["category"] = "school"
+    if province == ALL_PROVINCES and len(provinces) > 1 and not any(w in text for w in ALL_WORDS):
+        item["_provinces"] = sorted(provinces)
     problems = validate_item(item)
     if problems:
         reasons.extend(problems)
@@ -389,7 +393,38 @@ def classify(
 
 
 def decision_key(item: dict) -> str:
-    return f"{item['date']}|{item['province']}|{item['status']}"
+    return f"{item['date']}|{item['province']}|{item['status']}|{item.get('category', 'dawam')}"
+
+
+# أسباب "خفيفة": الخبر ينتشر وحده إذا أكّده مصدر ثاني مستقل.
+# أي سبب غيرها (تخمين، استثناء، تاريخ مو واضح...) = ما ينتشر أبداً.
+SOFT_REASONS = ("مصدر خاص", "منو أصدر", "يخص المدارس", "عدة محافظات")
+MIN_SOURCES = 2
+
+
+def reason_parts(reason: str) -> list:
+    return [part for part in reason.split("؛ ") if part]
+
+
+def is_soft(reason: str) -> bool:
+    return all(any(marker in part for marker in SOFT_REASONS) for part in reason_parts(reason))
+
+
+def only_multi_province(reason: str) -> bool:
+    parts = reason_parts(reason)
+    return bool(parts) and all("عدة محافظات" in part for part in parts)
+
+
+def split_provinces(item: dict) -> list:
+    """خبر بيه عدة محافظات → خبر لكل محافظة."""
+    provinces = item.pop("_provinces", None)
+    if not provinces:
+        return [item]
+    items = []
+    for index, province in enumerate(provinces, 1):
+        copy = dict(item, province=province, id=f"{item['id']}-{index}")
+        items.append(copy)
+    return items
 
 
 TRUST_RANK = {"official": 0, "state": 1, "private": 2}
@@ -422,7 +457,6 @@ def main() -> int:
     args = parser.parse_args()
 
     today = dt.date.fromisoformat(args.today) if args.today else today_iraq()
-    pending_dir = pathlib.Path(os.environ.get("PENDING_DIR", ROOT / "pending_out"))
     names = [n.strip() for n in args.only.split(",")] if args.only else list(SOURCES)
     unknown = [n for n in names if n not in SOURCES]
     if unknown:
@@ -433,10 +467,24 @@ def main() -> int:
     seen = load_json(seen_path, {})
     news = load_json(NEWS_PATH, {"version": 1, "items": []})
     known_keys = {decision_key(i) for i in news["items"] if "date" in i}
-    # القرارات اللي انشافت من الحاسبة أو من GitHub — حتى ما يتكرر نفس الخبر
+    # القرارات اللي انتشرت من الحاسبة أو من GitHub — حتى ما يتكرر نفس الخبر
     for state_file in (ROOT / "state").glob("seen*.json"):
-        known_keys.update(load_json(state_file, {}).get("_decisions", []))
+        known_keys.update(load_json(state_file, {}).get("_published", []))
     existing_ids = {item.get("id") for item in news["items"]}
+    # أخبار تنتظر مصدر ثاني يأكدها. كل جهة (الحاسبة / GitHub) تكتب ملفها،
+    # وتقرا ملف الثانية — حتى ما يصير تعارض بالرفع.
+    candidates_path = seen_path.with_name(seen_path.name.replace("seen", "candidates", 1))
+    own_waiting = [
+        entry for entry in load_json(candidates_path, [])
+        if entry["item"]["date"] >= today.isoformat()
+    ]
+    other_waiting = []
+    for state_file in (ROOT / "state").glob("candidates*.json"):
+        if state_file != candidates_path:
+            other_waiting += [
+                entry for entry in load_json(state_file, [])
+                if entry["item"]["date"] >= today.isoformat()
+            ]
 
     candidates, failures, summary = [], [], []
     for source in names:
@@ -469,39 +517,71 @@ def main() -> int:
 
     # نفس القرار من أكثر من موقع: نخلي الأوثق، ونطلّع المؤكد قبل المشكوك.
     candidates.sort(key=lambda c: (c[0] != "confirmed", TRUST_RANK[SOURCES[c[3]]["trust"]]))
-    published, pending = [], []
+    published, waiting, dropped = [], [], []
+
+    def publish(item: dict) -> None:
+        item.pop("_provinces", None)
+        news["items"].insert(0, item)
+        published.append(item)
+        known_keys.add(decision_key(item))
+        existing_ids.add(item["id"])
+
     for kind, item, reason, source in candidates:
-        key = decision_key(item)
-        if key in known_keys:
+        if kind == "pending" and not is_soft(reason):
+            dropped.append((item, reason))
             continue
-        known_keys.add(key)
-        if kind == "confirmed":
-            news["items"].insert(0, item)
-            published.append(item)
-        else:
-            pending.append({"item": item, "reason": reason})
+        alone = kind == "confirmed" or (
+            only_multi_province(reason) and SOURCES[source]["trust"] != "private"
+        )
+        for one in split_provinces(item):
+            key = decision_key(one)
+            if key in known_keys:
+                continue
+            if alone:
+                publish(one)
+                continue
+            entry = {"key": key, "source": source, "item": one, "reason": reason}
+            if not any(e["key"] == key and e["source"] == source for e in own_waiting):
+                own_waiting.append(entry)
+                waiting.append(entry)
+
+    # تأكيد من أكثر من موقع: نفس القرار (تاريخ + محافظة + نوع) من مصدرين مختلفين → ينتشر.
+    groups = {}
+    for entry in own_waiting + other_waiting:
+        if entry["key"] not in known_keys:
+            groups.setdefault(entry["key"], []).append(entry)
+    for key, entries in groups.items():
+        if len({e["source"] for e in entries}) < MIN_SOURCES:
+            continue
+        best = min(entries, key=lambda e: TRUST_RANK[SOURCES[e["source"]]["trust"]])
+        item = dict(best["item"])
+        others = sorted({SOURCES[e["source"]]["nameAr"] for e in entries} - {item["sourceAr"]})
+        item["textAr"] = (item.get("textAr", "") + "\n\nأكدته أيضاً: " + "، ".join(others)).strip()
+        if item["id"] not in existing_ids:
+            item["publishedAt"] = dt.datetime.now(IRAQ_TZ).isoformat(timespec="seconds")
+            publish(item)
+    own_waiting = [e for e in own_waiting if e["key"] not in known_keys][-200:]
 
     if published:
         news["updatedAt"] = dt.datetime.now(IRAQ_TZ).isoformat(timespec="seconds")
         save_json(NEWS_PATH, news)
-    seen["_decisions"] = sorted(k for k in known_keys if k >= today.isoformat())[-200:]
+    seen.pop("_decisions", None)
+    seen["_published"] = sorted(k for k in known_keys if k >= today.isoformat())[-200:]
     save_json(seen_path, seen)
+    save_json(candidates_path, own_waiting)
     LAST_CHECK_PATH.write_text(today.isoformat() + "\n", encoding="utf-8")
-
-    if pending:
-        pending_dir.mkdir(parents=True, exist_ok=True)
-        for entry in pending:
-            save_json(pending_dir / f"{entry['item']['id']}.json", entry)
 
     print(
         f"المصادر: {' '.join(summary)} | انتشر: {len(published)} | "
-        f"ينتظر موافقة: {len(pending)}"
+        f"ينتظر مصدر ثاني: {len(waiting)} | انترك: {len(dropped)}"
         + (f" | فشل: {'؛ '.join(failures)}" if failures else "")
     )
     for item in published:
         print("  ✅", item["date"], item["province"], item["sourceAr"], item["titleAr"])
-    for entry in pending:
+    for entry in waiting:
         print("  ⏳", entry["item"]["sourceAr"], entry["item"]["titleAr"], "—", entry["reason"])
+    for item, reason in dropped:
+        print("  ✖", item["sourceAr"], item["titleAr"], "—", reason)
     return 2 if len(failures) == len(names) else 0
 
 

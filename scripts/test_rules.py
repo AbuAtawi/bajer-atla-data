@@ -231,44 +231,81 @@ class SchoolNewsTest(unittest.TestCase):
         self.assertNotIn("category", item)
 
 
-class ApproveIssueTest(unittest.TestCase):
-    ITEM = {
-        "id": "sumaria-abc", "date": "2026-12-03", "status": "holiday", "province": "الكل",
-        "titleAr": "تعطيل الدوام في المدارس", "textAr": "نص بيه --> علامة", "category": "school",
-        "sourceAr": "السومرية", "sourceUrl": "https://www.alsumaria.tv/news/1", "auto": True,
-    }
+class AutoPublishTest(unittest.TestCase):
+    """كلشي تلقائي: الخبر المشكوك بيه شك خفيف ينتشر أول ما يأكده موقع ثاني."""
 
-    def test_item_round_trips_through_issue_body(self):
-        from approve_issue import extract_item
-        from review_body import build
-        body = build({"item": self.ITEM, "reason": "مصدر خاص"}, "@owner")
-        self.assertEqual(body[body.find("<!-- ITEM"):].count("-->"), 1)  # بس نهاية التعليق
-        self.assertEqual(extract_item(body), self.ITEM)
+    TODAY = "2026-12-02"
+    PUBLISHED = dt.datetime(2026, 12, 2, 19, 16, tzinfo=dt.timezone.utc)
 
-    def test_parse_command(self):
-        from approve_issue import parse_command
-        self.assertEqual(parse_command("/نشر"), ("publish", []))
-        self.assertEqual(parse_command("تمام" + chr(13) + chr(10) + "/نشر ٢٠٢٦-١٢-٠٤ بغداد"),
-                         ("publish", ["2026-12-04", "بغداد"]))
-        self.assertEqual(parse_command("/رفض"), ("reject", []))
-        self.assertEqual(parse_command("شكراً"), ("none", []))
+    def run_fetch(self, articles_by_source, tmp):
+        import fetch_official as fo
+        saved = (fo.ROOT, fo.NEWS_PATH, fo.SEEN_PATH, fo.LAST_CHECK_PATH, fo.collect, sys.argv)
+        try:
+            fo.ROOT = tmp
+            fo.NEWS_PATH = tmp / "news.json"
+            fo.SEEN_PATH = tmp / "state" / "seen.json"
+            fo.LAST_CHECK_PATH = tmp / "state" / "last_check.txt"
+            fo.collect = lambda source: articles_by_source[source]
+            sys.argv = ["x", "--only", ",".join(articles_by_source), "--today", self.TODAY]
+            fo.main()
+            import json
+            return json.loads(fo.NEWS_PATH.read_text(encoding="utf-8"))["items"]
+        finally:
+            fo.ROOT, fo.NEWS_PATH, fo.SEEN_PATH, fo.LAST_CHECK_PATH, fo.collect, sys.argv = saved
 
-    def test_apply_edits(self):
-        from approve_issue import apply_edits
-        item = dict(self.ITEM)
-        self.assertEqual(apply_edits(item, ["2026-12-4", "ذي", "قار", "دوام"]), [])
-        self.assertEqual((item["date"], item["province"], item["category"]),
-                         ("2026-12-04", "ذي قار", "dawam"))
-        self.assertEqual(apply_edits(item, ["الكل"]), [])
-        self.assertEqual(item["province"], "الكل")
-        self.assertEqual(apply_edits(item, ["باچر"]), ["باچر"])
+    def article(self, guid, title, body):
+        return {"guid": guid, "title": title, "body": body, "link": "https://example.iq/" + guid,
+                "published": self.PUBLISHED}
 
-    def test_past_date_is_refused(self):
-        import approve_issue
-        ok, message = approve_issue.publish(dict(self.ITEM), dt.date(2026, 12, 5))
-        self.assertFalse(ok)
-        self.assertIn("فات", message)
+    def setUp(self):
+        import json
+        import tempfile
+        self._dir = tempfile.TemporaryDirectory()
+        self.tmp = pathlib.Path(self._dir.name)
+        (self.tmp / "state").mkdir()
+        (self.tmp / "news.json").write_text('{"version": 1, "items": []}', encoding="utf-8")
+        seen = {s: [] for s in ("sumaria", "shafaq", "964")}
+        (self.tmp / "state" / "seen.json").write_text(json.dumps(seen), encoding="utf-8")
 
+    def tearDown(self):
+        self._dir.cleanup()
+
+    SCHOOL = ("وزير التربية يقرر تعطيل الدوام الرسمي في المدارس يوم غد الخميس",
+              "قرر وزير التربية تعطيل الدوام الرسمي في المدارس يوم غد الخميس في جميع المحافظات")
+
+    def test_one_private_source_waits(self):
+        items = self.run_fetch({"sumaria": [self.article("a1", *self.SCHOOL)]}, self.tmp)
+        self.assertEqual(items, [])
+
+    def test_second_source_publishes_automatically(self):
+        self.run_fetch({"sumaria": [self.article("a1", *self.SCHOOL)]}, self.tmp)
+        items = self.run_fetch({"shafaq": [self.article("b1", *self.SCHOOL)]}, self.tmp)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["date"], "2026-12-03")
+        self.assertEqual(items[0]["category"], "school")
+        self.assertIn("أكدته أيضاً", items[0]["textAr"])
+        # مصدر ثالث بنفس القرار ما يكرره
+        items = self.run_fetch({"964": [self.article("c1", *self.SCHOOL)]}, self.tmp)
+        self.assertEqual(len(items), 1)
+
+    def test_speculation_never_publishes(self):
+        text = ("هل سيتم تعطيل الدوام الرسمي غداً؟", "توقعات بعطلة رسمية")
+        items = self.run_fetch({"sumaria": [self.article("a1", *text)],
+                                "shafaq": [self.article("b1", *text)]}, self.tmp)
+        self.assertEqual(items, [])
+
+
+class ProvinceSplitTest(unittest.TestCase):
+    def test_several_provinces_split(self):
+        from fetch_official import split_provinces
+        items = split_provinces({"id": "x", "province": "الكل", "_provinces": ["بابل", "كربلاء"]})
+        self.assertEqual([(i["id"], i["province"]) for i in items], [("x-1", "بابل"), ("x-2", "كربلاء")])
+        self.assertNotIn("_provinces", items[0])
+
+    def test_soft_and_hard_reasons(self):
+        from fetch_official import is_soft
+        self.assertTrue(is_soft("مصدر خاص (السومرية) — لازم تتأكد من الجهة الرسمية؛ يبين يخص المدارس بس (ينتشر بنوع مدارس)"))
+        self.assertFalse(is_soft("مصدر خاص (السومرية)؛ بيه استثناء (عدا/باستثناء)"))
 
 if __name__ == "__main__":
     unittest.main()

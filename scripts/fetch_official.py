@@ -408,13 +408,102 @@ def classify(
     return ("pending" if reasons else "confirmed"), item, "؛ ".join(reasons)
 
 
+# ---------------- الرواتب ونتائج الامتحانات ----------------
+# فعل الصرف/التمويل وبعده "رواتب" (ممكن بينهم كلمات، مثل "أطلقت وزارة المالية رواتب")
+SALARY_RE = re.compile(
+    r"(?:تمويل|تمول|موّلت|مولت|إطلاق|اطلاق|تطلق|أطلقت|اطلقت|صرف|توزيع|توزع)\s+(?:\S+\s+){0,3}?(?:ال)?رواتب"
+)
+SALARY_SCOPE = ["الموظفين", "موظفي", "رواتب شهر", "رواتب الشهر", "المتقاعدين"]
+# رواتب فئات خاصة — مو "راتب الموظف" اللي الناس تنتظره
+SALARY_EXCLUDE = ["الحشد", "الرعاية الاجتماعية", "العقود", "المحاضرين", "الأجور اليومية",
+                  "التموينية", "المنحة", "منحة", "إعانة", "الطلبة"]
+SALARY_AUTHORITY = ["وزارة المالية", "وزيرة المالية", "وزير المالية", "مصرف الرافدين",
+                    "مصرف الرشيد", "حكومة إقليم", "مجلس الوزراء", "رئيس الوزراء"]
+RESULTS_WORDS = ["إعلان نتائج", "اعلان نتائج", "إعلان النتائج", "اعلان النتائج",
+                 "تعلن نتائج", "أعلنت نتائج", "اعلنت نتائج", "تطلق نتائج", "أطلقت نتائج", "اطلقت نتائج"]
+RESULT_STAGES = ["السادس الإعدادي", "السادس الاعدادي", "الثالث المتوسط", "السادس الابتدائي",
+                 "الدور الثاني", "الدور الثالث"]
+RESULTS_AUTHORITY = ["وزارة التربية", "وزير التربية", "وزارة التعليم العالي", "وزير التعليم العالي",
+                     "المديرية العامة للتربية"]
+# كلمات تخلي الخبر "موعد" أو تأخير مو إعلان فعلي
+NOTICE_SPECULATION = ["موعد", "قريباً", "قريبا", "خلال الأيام", "متى", "تأخر", "تأخير", "أزمة",
+                      "تأجيل", "لم يتم", "لم تصرف", "عدم"]
+KRG_WORDS = ["إقليم كوردستان", "إقليم كردستان", "اقليم كوردستان", "اقليم كردستان", "حكومة الإقليم",
+             "حكومة إقليم", "موظفي الإقليم"]
+KRG_PROVINCES = ["أربيل", "السليمانية", "دهوك"]
+
+
+def classify_notice(
+    article_id: str,
+    title: str,
+    body: str,
+    today: dt.date,
+    *,
+    source: str = "pmo",
+    link: str = "",
+    published: dt.datetime = None,
+):
+    """خبر رواتب لو نتائج امتحانات؟ يرجع (kind, item, reason) مثل classify."""
+    config = SOURCES[source]
+    trust = config["trust"]
+    text = f"{title}\n{body}"
+    is_salary = bool(SALARY_RE.search(text)) and any(w in text for w in SALARY_SCOPE) \
+        and not any(w in title for w in SALARY_EXCLUDE)
+    is_results = any(w in text for w in RESULTS_WORDS)
+    if not (is_salary or is_results):
+        return "ignore", None, "مو خبر رواتب أو نتائج"
+    if any(w in title for w in SPECULATION_WORDS + NOTICE_SPECULATION):
+        return "ignore", None, "موعد أو تخمين أو تأخير، مو إعلان فعلي"
+    base = published.astimezone(IRAQ_TZ).date() if published else today
+    if base < today - dt.timedelta(days=2):
+        return "ignore", None, "خبر قديم"
+
+    category = "salary" if is_salary else "results"
+    authorities = SALARY_AUTHORITY if is_salary else RESULTS_AUTHORITY
+    reasons = []
+    if trust == "private":
+        reasons.append(f"مصدر خاص ({config['nameAr']}) — لازم تتأكد من الجهة الرسمية")
+    if trust != "official" and not any(w in text for w in authorities):
+        reasons.append("ما مذكور منو أصدر القرار")
+
+    short = hashlib.sha1(article_id.encode("utf-8")).hexdigest()[:10]
+    item = {
+        "id": f"{source}-{article_id if article_id.isdigit() else short}",
+        "date": base.isoformat(),
+        "status": "work",
+        "province": ALL_PROVINCES,
+        "category": category,
+        "titleAr": title[:160],
+        "textAr": body[:2000],
+        "sourceAr": config["nameAr"],
+        "sourceKu": config["nameKu"],
+        "sourceUrl": link if link.startswith("https://") else "",
+        "publishedAt": dt.datetime.now(IRAQ_TZ).isoformat(timespec="seconds"),
+        "auto": True,
+    }
+    if any(w in text for w in KRG_WORDS):
+        item["_provinces"] = list(KRG_PROVINCES)
+    reasons.extend(validate_item({k: v for k, v in item.items() if k != "_provinces"}))
+    return ("pending" if reasons else "confirmed"), item, "؛ ".join(reasons)
+
+
 def decision_key(item: dict) -> str:
-    return f"{item['date']}|{item['province']}|{item['status']}|{item.get('category', 'dawam')}"
+    category = item.get("category", "dawam")
+    text = item.get("titleAr", "") + " " + item.get("textAr", "")
+    if category == "salary":
+        # خبر رواتب واحد بالشهر لكل فئة (موظفين / متقاعدين)
+        group = "retirees" if "المتقاعد" in item.get("titleAr", "") else "employees"
+        return f"{item['date'][:7]}|{item['province']}|salary|{group}"
+    if category == "results":
+        stage = next((n for n in RESULT_STAGES if n in text), "")
+        return f"{item['date']}|{item['province']}|results|{stage}"
+    return f"{item['date']}|{item['province']}|{item['status']}|{category}"
 
 
 # أسباب "خفيفة": الخبر ينتشر وحده إذا أكّده مصدر ثاني مستقل.
 # أي سبب غيرها (تخمين، استثناء، تاريخ مو واضح...) = ما ينتشر أبداً.
 SOFT_REASONS = ("مصدر خاص", "منو أصدر", "يخص المدارس", "عدة محافظات", "التاريخ من")
+# ملاحظة: خبر رواتب/نتائج للإقليم ينقسم لمحافظاته الثلاث (_provinces) بدون سبب إضافي.
 MIN_SOURCES = 2
 
 
@@ -490,17 +579,17 @@ def main() -> int:
     # أخبار تنتظر مصدر ثاني يأكدها. كل جهة (الحاسبة / GitHub) تكتب ملفها،
     # وتقرا ملف الثانية — حتى ما يصير تعارض بالرفع.
     candidates_path = seen_path.with_name(seen_path.name.replace("seen", "candidates", 1))
-    own_waiting = [
-        entry for entry in load_json(candidates_path, [])
-        if entry["item"]["date"] >= today.isoformat()
-    ]
+    def still_open(entry: dict) -> bool:
+        # الرواتب والنتائج تاريخها يوم النشر: ننطيها يومين ينتظر تأكيد
+        notice = entry["item"].get("category") in ("salary", "results")
+        floor = today - dt.timedelta(days=2) if notice else today
+        return entry["item"]["date"] >= floor.isoformat()
+
+    own_waiting = [entry for entry in load_json(candidates_path, []) if still_open(entry)]
     other_waiting = []
     for state_file in (ROOT / "state").glob("candidates*.json"):
         if state_file != candidates_path:
-            other_waiting += [
-                entry for entry in load_json(state_file, [])
-                if entry["item"]["date"] >= today.isoformat()
-            ]
+            other_waiting += [entry for entry in load_json(state_file, []) if still_open(entry)]
 
     candidates, failures, summary = [], [], []
     for source in names:
@@ -526,6 +615,11 @@ def main() -> int:
                 article["guid"], article["title"], article["body"], today,
                 source=source, link=article["link"], published=article["published"],
             )
+            if kind == "ignore":
+                kind, item, reason = classify_notice(
+                    article["guid"], article["title"], article["body"], today,
+                    source=source, link=article["link"], published=article["published"],
+                )
             if kind != "ignore" and item and item["id"] not in existing_ids:
                 candidates.append((kind, item, reason, source))
         seen[source] = list(seen_ids)[-500:]

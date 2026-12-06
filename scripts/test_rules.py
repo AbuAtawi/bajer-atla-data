@@ -348,5 +348,72 @@ class DayNameTest(unittest.TestCase):
         self.assertEqual(kind, "confirmed", reason)
         self.assertEqual(item["date"], "2026-12-02")
 
+class NoticeTest(unittest.TestCase):
+    """الرواتب ونتائج الامتحانات."""
+
+    DAY = dt.date(2026, 12, 6)
+    PUB = dt.datetime(2026, 12, 6, 9, 0, tzinfo=dt.timezone.utc)
+
+    def notice(self, title, body, source="ina"):
+        from fetch_official import classify_notice
+        return classify_notice("n" + str(abs(hash(title))), title, body, self.DAY,
+                               source=source, published=self.PUB)
+
+    def test_finance_ministry_salary_is_confirmed(self):
+        kind, item, reason = self.notice(
+            "وزارة المالية تعلن تمويل رواتب الموظفين لشهر كانون الأول",
+            "أعلنت وزارة المالية اليوم تمويل رواتب موظفي الدولة لشهر كانون الأول")
+        self.assertEqual(kind, "confirmed", reason)
+        self.assertEqual(item["category"], "salary")
+        self.assertEqual(item["date"], "2026-12-06")
+        self.assertEqual(item["status"], "work")
+
+    def test_private_salary_waits(self):
+        kind, item, reason = self.notice(
+            "المالية تطلق رواتب الموظفين لشهر كانون الأول",
+            "أطلقت وزارة المالية رواتب الموظفين", source="shafaq")
+        self.assertEqual(kind, "pending")
+        from fetch_official import is_soft
+        self.assertTrue(is_soft(reason), reason)
+
+    def test_salary_date_or_delay_news_is_ignored(self):
+        for title in ("موعد صرف رواتب الموظفين لشهر كانون الأول",
+                      "تأخر صرف رواتب الموظفين يثير الغضب",
+                      "متى يتم تمويل رواتب الموظفين؟"):
+            kind, _, _ = self.notice(title, "وزارة المالية رواتب الموظفين")
+            self.assertEqual(kind, "ignore", title)
+
+    def test_special_group_salary_is_ignored(self):
+        kind, _, _ = self.notice("تمويل رواتب منتسبي الحشد لشهر كانون الأول",
+                                 "وزارة المالية تمول رواتب شهر كانون الأول")
+        self.assertEqual(kind, "ignore")
+
+    def test_kurdistan_salary_splits_to_region(self):
+        kind, item, _ = self.notice(
+            "حكومة إقليم كوردستان تبدأ صرف رواتب الموظفين",
+            "بدأت وزارة المالية في حكومة إقليم كوردستان صرف رواتب الموظفين")
+        self.assertEqual(item["_provinces"], ["أربيل", "السليمانية", "دهوك"])
+
+    def test_results_announcement(self):
+        kind, item, reason = self.notice(
+            "وزارة التربية تعلن نتائج الثالث المتوسط",
+            "أعلنت وزارة التربية نتائج الامتحانات الوزارية للثالث المتوسط")
+        self.assertEqual(kind, "confirmed", reason)
+        self.assertEqual(item["category"], "results")
+
+    def test_results_date_news_is_ignored(self):
+        kind, _, _ = self.notice("التربية تحدد موعد إعلان نتائج السادس الإعدادي",
+                                 "وزارة التربية إعلان النتائج")
+        self.assertEqual(kind, "ignore")
+
+    def test_salary_key_is_monthly(self):
+        from fetch_official import decision_key
+        a = {"date": "2026-12-06", "province": "الكل", "status": "work", "category": "salary",
+             "titleAr": "تمويل رواتب الموظفين"}
+        b = dict(a, date="2026-12-20")
+        c = dict(a, titleAr="تمويل رواتب المتقاعدين")
+        self.assertEqual(decision_key(a), decision_key(b))
+        self.assertNotEqual(decision_key(a), decision_key(c))
+
 if __name__ == "__main__":
     unittest.main()

@@ -331,6 +331,58 @@ class CalendarAndDatelineTest(AutoPublishTest):
         self.assertEqual(items, [])
 
 
+class RealNewsDec2026Test(unittest.TestCase):
+    """أخبار حقيقية من كانون الأول 2026 انقرت غلط."""
+
+    PUB = dt.datetime(2026, 12, 12, 18, 30, tzinfo=dt.timezone.utc)
+
+    def run_classify(self, title, body, source):
+        from fetch_official import classify
+        return classify("g", title, body, dt.date(2026, 12, 12), source=source,
+                        link="https://example.iq/g", published=self.PUB)
+
+    def test_verb_form_is_a_holiday(self):
+        kind, item, _ = self.run_classify(
+            "صلاح الدين تعطل الدوام في مدارس سامراء وبلد والدجيل يوم غد الأحد",
+            "صلاح الدين تعطل الدوام في مدارس سامراء وبلد والدجيل يوم غد الأحد", "ina")
+        self.assertEqual(kind, "pending")
+        self.assertEqual((item["date"], item["province"], item.get("category")),
+                         ("2026-12-13", "صلاح الدين", "school"))
+
+    def test_schools_only_with_negated_offices_and_far_city(self):
+        _, item, reason = self.run_classify(
+            "صلاح الدين تعطل الدوام الرسمي في مدارس سامراء وبلد والدجيل غداً",
+            "شفق نيوز- صلاح الدين وجّه محافظ صلاح الدين، يوم السبت، بتعطيل الدوام الرسمي في "
+            "المدارس فقط، يوم غد الأحد، في أقضية سامراء وبلد والدجيل. ولا يشمل بقية الدوائر "
+            "والمؤسسات الحكومية. وتقع سامراء على بعد 125 كيلومترا شمال بغداد.", "shafaq")
+        self.assertEqual((item["province"], item.get("category")), ("صلاح الدين", "school"))
+        self.assertNotIn("عدة محافظات", reason)
+
+    def test_contract_salaries_are_not_employee_salaries(self):
+        from fetch_official import classify_notice
+        kind, _, _ = classify_notice(
+            "s", "المالية العراقية توجّه بصرف رواتب عقود الـ10 آلاف في البصرة",
+            "وجّه وزير المالية بالمباشرة بإجراءات صرف رواتب موظفي عقود الـ10 آلاف في محافظة البصرة.",
+            dt.date(2026, 12, 8), source="shafaq", link="https://example.iq/s", published=self.PUB)
+        self.assertEqual(kind, "ignore")
+
+    def test_pmo_session_paragraph(self):
+        import fetch_official as fo
+        page = ("<html><p>ترأس رئيس مجلس الوزراء الجلسة الاعتيادية الحادية والثلاثين.</p>"
+                "<p>وبمناسبة الذكرى التاسعة لإعلان النصر، قرر المجلس تعطيل الدوام الرسمي ليوم "
+                "الخميس الموافق 10 كانون الأول 2026.</p><p>ووافق على طريق التنمية.</p></html>")
+        saved = fo.fetch
+        try:
+            fo.fetch = lambda url: page
+            art = fo.pmo_full({"guid": "4921", "title": "يترأس الجلسة", "body": "مقدمة",
+                               "link": "https://pmo.iq/?article=4921", "published": None})
+        finally:
+            fo.fetch = saved
+        kind, item, _ = fo.classify(art["guid"], art["title"], art["body"], dt.date(2026, 12, 8),
+                                    source="pmo", link=art["link"])
+        self.assertEqual((kind, item["date"], item["province"]), ("confirmed", "2026-12-10", "الكل"))
+
+
 class ProvinceSplitTest(unittest.TestCase):
     def test_several_provinces_split(self):
         from fetch_official import split_provinces

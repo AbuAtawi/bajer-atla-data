@@ -59,7 +59,7 @@ SOURCES = {
     },
     "ina": {
         "kind": "rss",
-        "url": "https://www.ina.iq/rss.xml",
+        "url": "https://ina.iq/rssdzen.xml",  # rss.xml واكف من أيار 2026
         "trust": "state",
         "nameAr": "وكالة الأنباء العراقية (واع)",
         "nameKu": "ئاژانسی هەواڵی عێراقی (INA)",
@@ -125,15 +125,23 @@ SOURCES = {
 
 # كلمات تدل على قرار تعطيل (ضيقة عمداً).
 HOLIDAY_WORDS = ["تعطيل الدوام", "تعطيل دوام", "تعليق الدوام", "عطلة رسمية"]
+# نفس الشي بصيغة الفعل: "صلاح الدين تعطل الدوام"، "المحافظ يعطّل دوام المدارس"
+HOLIDAY_RE = re.compile(
+    r"(?<!\w)(?:تعطيل|تعطل|تعطّل|يعطل|يعطّل|عطلت|عطّلت|تعليق|تعلق|يعلق|علقت|علّقت)"
+    r"\s+(?:ال)?دوام|عطلة رسمية"
+)
 # الخبر يخص الدوائر الحكومية مو بس المدارس.
 GOV_WORDS = ["الدوام الرسمي", "الدوائر", "الوزارات", "مؤسسات الدولة", "دوائر الدولة"]
 # "الدوام الرسمي في المدارس" يخص المدارس بس — هذني الكلمات بس تثبت إنه للدوائر.
 STRONG_GOV_WORDS = ["الدوائر", "الوزارات", "مؤسسات الدولة", "دوائر الدولة"]
-SCHOOL_WORDS = ["المدارس", "الدوام المدرسي", "الطلبة", "الجامعات", "وزير التربية",
+SCHOOL_WORDS = ["مدارس", "الدوام المدرسي", "الطلبة", "الجامعات", "وزير التربية",
                 "وزارة التربية", "مديرية التربية", "مديرية تربية", "المديرية العامة للتربية"]
 # جهات تعطّل المدارس بس (تنحسب جهة رسمية لخبر المدارس).
 SCHOOL_AUTHORITY_WORDS = ["وزير التربية", "وزارة التربية", "مديرية التربية", "مديرية تربية",
                           "المديرية العامة للتربية", "وزير التعليم العالي", "وزارة التعليم العالي"]
+# "المدارس فقط ... ولا يشمل بقية الدوائر" — ذكر الدوائر هنا نفي، مو شمول.
+SCHOOL_ONLY_MARKERS = ["المدارس فقط", "مدارس فقط", "يقتصر على المدارس", "يقتصر على المؤسسات التربوية",
+                       "ولا يشمل بقية الدوائر", "ولا يشمل الدوائر", "لا يشمل الدوائر"]
 EXCEPT_WORDS = ["عدا", "باستثناء", "ما عدا", "استثناء"]
 ALL_WORDS = ["جميع المحافظات", "كافة المحافظات", "عموم العراق", "جميع أنحاء العراق"]
 # جهات تصدر قرار التعطيل — إعلام الدولة لازم ينسب الخبر لوحدة منها.
@@ -210,6 +218,22 @@ def parse_pmo(page: str) -> list:
             "published": None,
         })
     return items
+
+
+def pmo_full(article: dict) -> dict:
+    """يقرا خبر رئاسة الوزراء كامل ويرجع بس الفقرات اللي بيها تعطيل.
+
+    قرار العطلة يجي فقرة وسط خبر الجلسة ("وبمناسبة ... قرر المجلس تعطيل الدوام
+    الرسمي ليوم الخميس ...")، والصفحة الرئيسية تعرض بس أول الخبر.
+    """
+    page = fetch(article["link"])
+    page = re.sub(r"</p>|<br\s*/?>|</div>|</h\d>", "\n", page, flags=re.I)
+    paragraphs = [strip_html(p) for p in page.split("\n")]
+    hits = [p for p in paragraphs if 20 < len(p) < 1500 and HOLIDAY_RE.search(p)]
+    if not hits:
+        return article
+    hits = list(dict.fromkeys(hits))[:3]
+    return dict(article, title=hits[0][:160], body="\n".join(hits))
 
 
 def parse_rss(xml_text: str) -> list:
@@ -322,7 +346,7 @@ def classify(
     config = SOURCES[source]
     trust = config["trust"]
     text = f"{title}\n{body}"
-    if not any(word in text for word in HOLIDAY_WORDS):
+    if not HOLIDAY_RE.search(text):
         return "ignore", None, "مو خبر تعطيل"
     speculative = any(word in text for word in SPECULATION_WORDS)
     if speculative and trust == "private":
@@ -335,7 +359,13 @@ def classify(
         reasons.append("بيه كلمات تخمين أو نفي")
     has_school = any(word in text for word in SCHOOL_WORDS)
     has_gov = any(word in text for word in GOV_WORDS)
-    school_only = has_school and not any(word in text for word in STRONG_GOV_WORDS)
+    school_only = has_school and (
+        not any(word in text for word in STRONG_GOV_WORDS)
+        or any(word in text for word in SCHOOL_ONLY_MARKERS)
+        # العنوان يقول "مدارس" وما يذكر الدوائر = يخص المدارس
+        or (any(word in title for word in SCHOOL_WORDS)
+            and not any(word in title for word in STRONG_GOV_WORDS))
+    )
     authorities = AUTHORITY_WORDS + (SCHOOL_AUTHORITY_WORDS if school_only else [])
     if trust == "state" and not any(word in text for word in authorities):
         reasons.append("ما مذكور منو أصدر القرار (الأمانة العامة / رئيس الوزراء / المحافظ)")
@@ -348,7 +378,8 @@ def classify(
     mentions_tomorrow = bool(re.search(r"(?<!\w)(?:غداً|غدا|غد)(?!\w)", text))
     weekday_names = {i for name, i in WEEKDAYS.items() if re.search(rf"(?<!\w){name}(?!\w)", text)}
     # "تعطيل الدوام ... اليوم" (قرار الصبح لنفس اليوم)
-    mentions_today = bool(re.search(r"(?:تعطيل|تعليق)\s+(?:ال)?دوام[^.؟!\n]{0,40}?(?<!\w)اليوم(?!\w)", text))
+    mentions_today = bool(re.search(
+        r"(?:تعطيل|تعطل|يعطل|تعليق|تعلق|يعلق)\s+(?:ال)?دوام[^.؟!\n]{0,40}?(?<!\w)اليوم(?!\w)", text))
 
     holiday_date = None
     if len(dates) == 1:
@@ -388,10 +419,19 @@ def classify(
     # يحتاج تأكيد من مصدر ثاني حتى ما ينتشر قرار عام بالغلط كأنه للمدارس بس.
     if school_only:
         reasons.append("يبين يخص المدارس بس (ينتشر بنوع مدارس)")
-    if "تعطيل الدوام" not in text and "تعطيل دوام" not in text and not has_gov:
+    if not HOLIDAY_RE.search(text) and not has_gov:
         reasons.append("ما مذكور تعطيل الدوام الرسمي بوضوح")
 
-    provinces = find_provinces(f"{title}\n{strip_dateline(body)}")
+    scan = f"{title}\n{strip_dateline(body)}"
+    provinces = find_provinces(scan)
+    # "وجّه محافظ صلاح الدين ..." — محافظة صاحب القرار أهم من أي مدينة ثانية بالخبر
+    # ("سامراء تبعد 125 كم عن بغداد" ما تخلي القرار لبغداد).
+    governed = {
+        province for province, aliases in PROVINCE_ALIASES.items()
+        if any(re.search(rf"(?:محافظ|محافظة|محافظ\s+محافظة)\s+{re.escape(a)}", scan) for a in aliases)
+    }
+    if governed and len(provinces) > 1:
+        provinces = governed
     if any(word in text for word in EXCEPT_WORDS):
         reasons.append("بيه استثناء (عدا/باستثناء)")
     if any(word in text for word in ALL_WORDS) or not provinces:
@@ -439,7 +479,7 @@ SALARY_RE = re.compile(
 )
 SALARY_SCOPE = ["الموظفين", "موظفي", "رواتب شهر", "رواتب الشهر", "المتقاعدين"]
 # رواتب فئات خاصة — مو "راتب الموظف" اللي الناس تنتظره
-SALARY_EXCLUDE = ["الحشد", "الرعاية الاجتماعية", "العقود", "المحاضرين", "الأجور اليومية",
+SALARY_EXCLUDE = ["الحشد", "الرعاية الاجتماعية", "عقود", "المحاضرين", "الأجور اليومية",
                   "التموينية", "المنحة", "منحة", "إعانة", "الطلبة"]
 SALARY_AUTHORITY = ["وزارة المالية", "وزيرة المالية", "وزير المالية", "مصرف الرافدين",
                     "مصرف الرشيد", "حكومة إقليم", "مجلس الوزراء", "رئيس الوزراء"]
@@ -654,6 +694,11 @@ def main() -> int:
             new_count += 1
             if first_run:
                 continue
+            if SOURCES[source]["kind"] == "pmo":
+                try:
+                    article = pmo_full(article)
+                except Exception as error:  # noqa: BLE001 — نكمل بالمقدمة
+                    print(f"تنبيه: {source} {article['guid']}: {error}")
             kind, item, reason = classify(
                 article["guid"], article["title"], article["body"], today,
                 source=source, link=article["link"], published=article["published"],

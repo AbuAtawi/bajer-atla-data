@@ -383,6 +383,28 @@ class RealNewsDec2026Test(unittest.TestCase):
         self.assertEqual((kind, item["date"], item["province"]), ("confirmed", "2026-12-10", "الكل"))
 
 
+class HolidayRangeTest(unittest.TestCase):
+    def test_eid_range_becomes_one_item_per_day(self):
+        from fetch_official import classify, split_provinces
+        kind, item, reason = classify(
+            "e1", "الأمانة العامة لمجلس الوزراء تعلن عطلة عيد الفطر",
+            "أعلنت الأمانة العامة لمجلس الوزراء تعطيل الدوام الرسمي في جميع المحافظات من يوم "
+            "الأحد الموافق 29 آذار 2026 ولغاية يوم الخميس الموافق 2 نيسان 2026 بمناسبة عيد الفطر.",
+            dt.date(2026, 3, 27), source="pmo", link="https://pmo.iq/?article=1")
+        self.assertEqual(kind, "confirmed", reason)
+        days = [i["date"] for i in split_provinces(item)]
+        self.assertEqual(days, ["2026-03-29", "2026-03-30", "2026-03-31", "2026-04-01", "2026-04-02"])
+
+    def test_two_unrelated_dates_stay_doubtful(self):
+        from fetch_official import classify
+        kind, _, reason = classify(
+            "e2", "تعطيل الدوام الرسمي",
+            "قرر مجلس الوزراء في جلسته بتاريخ 8/12/2026 تعطيل الدوام الرسمي يوم 10/12/2026 "
+            "في جميع المحافظات حتى يتسنى للمواطنين المشاركة.",
+            dt.date(2026, 12, 8), source="pmo", link="https://pmo.iq/?article=2")
+        self.assertIn("أكثر من تاريخ", reason)
+
+
 class ProvinceSplitTest(unittest.TestCase):
     def test_several_provinces_split(self):
         from fetch_official import split_provinces

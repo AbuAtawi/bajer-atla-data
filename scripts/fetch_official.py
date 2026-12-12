@@ -324,6 +324,25 @@ def strip_dateline(body: str) -> str:
     return body
 
 
+# "من (يوم الأحد) 29 آذار ... ولغاية (الخميس) 2 نيسان" — كلمة المدى بين رقمين قريبين
+RANGE_RE = re.compile(
+    r"(?<!\w)(?:من|اعتبارا من|اعتباراً من)(?!\w)[^.\n]{0,40}?\d{1,2}[^.\n]{0,40}?"
+    r"(?<!\w)(?:ولغاية|لغاية|ولحد|لحد|إلى|الى|حتى|ولغايه|لغايه)(?!\w)[^.\n]{0,40}?\d{1,2}"
+)
+MAX_RANGE_DAYS = 10
+
+
+def date_range(text: str, dates: set) -> list:
+    """"من 29 آذار ولغاية 2 نيسان" → كل الأيام بيناتهم. غير هذا → []."""
+    if len(dates) != 2 or not RANGE_RE.search(text.translate(ARABIC_DIGITS)):
+        return []
+    first, last = sorted(dates)
+    span = (last - first).days
+    if not 1 <= span < MAX_RANGE_DAYS:
+        return []
+    return [first + dt.timedelta(days=i) for i in range(span + 1)]
+
+
 def find_provinces(text: str) -> set:
     found = set()
     for province, aliases in PROVINCE_ALIASES.items():
@@ -382,8 +401,14 @@ def classify(
         r"(?:تعطيل|تعطل|يعطل|تعليق|تعلق|يعلق)\s+(?:ال)?دوام[^.؟!\n]{0,40}?(?<!\w)اليوم(?!\w)", text))
 
     holiday_date = None
+    holiday_days = date_range(text, dates)
     if len(dates) == 1:
         holiday_date = next(iter(dates))
+    elif holiday_days:
+        # "من الأحد 29 آذار ولغاية الخميس 2 نيسان" (عطلة العيد) → خبر لكل يوم
+        if holiday_days[-1] < today:
+            return "ignore", None, "تاريخ فات"
+        holiday_date = next(d for d in holiday_days if d >= today)
     elif len(dates) > 1:
         reasons.append("بيه أكثر من تاريخ (ممكن عطلة لأكثر من يوم)")
         holiday_date = min(dates)
@@ -461,7 +486,9 @@ def classify(
         item["category"] = "school"
     if province == ALL_PROVINCES and len(provinces) > 1 and not any(w in text for w in ALL_WORDS):
         item["_provinces"] = sorted(provinces)
-    problems = validate_item(item)
+    if holiday_days:
+        item["_dates"] = [d.isoformat() for d in holiday_days if d >= today]
+    problems = validate_item({k: v for k, v in item.items() if not k.startswith("_")})
     if problems:
         reasons.extend(problems)
     # الإعلام الخاص: نزعجك بس إذا الخبر واضح (تاريخ + دوائر الدولة)، غير هذا نتجاهله.
@@ -604,14 +631,18 @@ def only_multi_province(reason: str) -> bool:
 
 
 def split_provinces(item: dict) -> list:
-    """خبر بيه عدة محافظات → خبر لكل محافظة."""
+    """خبر بيه عدة محافظات أو عدة أيام → خبر لكل محافظة ولكل يوم."""
+    days = item.pop("_dates", None)
     provinces = item.pop("_provinces", None)
-    if not provinces:
-        return [item]
-    items = []
-    for index, province in enumerate(provinces, 1):
-        copy = dict(item, province=province, id=f"{item['id']}-{index}")
-        items.append(copy)
+    items = [item]
+    if provinces:
+        items = [dict(item, province=province, id=f"{item['id']}-{index}")
+                 for index, province in enumerate(provinces, 1)]
+    if days and len(days) > 1:
+        items = [dict(one, date=day, id=f"{one['id']}-d{index}")
+                 for one in items for index, day in enumerate(days, 1)]
+    elif days:
+        items = [dict(one, date=days[0]) for one in items]
     return items
 
 
@@ -719,6 +750,7 @@ def main() -> int:
 
     def publish(item: dict) -> None:
         item.pop("_provinces", None)
+        item.pop("_dates", None)
         news["items"].insert(0, item)
         published.append(item)
         known_keys.add(decision_key(item))

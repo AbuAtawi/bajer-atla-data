@@ -295,6 +295,42 @@ class AutoPublishTest(unittest.TestCase):
         self.assertEqual(items, [])
 
 
+class CalendarAndDatelineTest(AutoPublishTest):
+    """خميس 10 كانون الأول 2026: قرار مجلس الوزراء وصل من شفق بس، وانحسب لبغداد بالغلط."""
+
+    # اختبارات الأب مكتوبة ليوم ثاني
+    test_one_private_source_waits = None
+    test_second_source_publishes_automatically = None
+    test_speculation_never_publishes = None
+
+    TODAY = "2026-12-08"
+    PUBLISHED = dt.datetime(2026, 12, 8, 18, 0, tzinfo=dt.timezone.utc)
+    VICTORY = ("الحكومة العراقية تعطل الدوام الرسمي ليوم الخميس",
+               "شفق نيوز- بغداد قرر مجلس الوزراء العراقي، يوم الثلاثاء، تعطيل الدوام الرسمي "
+               "في المؤسسات الحكومية، يوم الخميس الموافق 10 كانون الأول/ديسمبر 2026. "
+               "وذكر المكتب الإعلامي لرئيس مجلس الوزراء أن القرار بمناسبة ذكرى النصر.")
+
+    def test_reporter_city_is_not_the_province(self):
+        from fetch_official import classify
+        _, item, _ = classify("v1", *self.VICTORY, dt.date(2026, 12, 8), source="shafaq",
+                              link="https://shafaq.com/v1", published=self.PUBLISHED)
+        self.assertEqual(item["province"], "الكل")
+        _, item, _ = classify("s1", "تعطيل الدوام في مدارس سامراء غداً",
+                              "شفق نيوز- صلاح الدين وجّه محافظ صلاح الدين بتعطيل الدوام الرسمي "
+                              "في مدارس سامراء غداً", dt.date(2026, 12, 8), source="shafaq",
+                              link="https://shafaq.com/s1", published=self.PUBLISHED)
+        self.assertEqual(item["province"], "صلاح الدين")
+
+    def test_calendar_holiday_publishes_from_one_source(self):
+        items = self.run_fetch({"shafaq": [self.article("v1", *self.VICTORY)]}, self.tmp)
+        self.assertEqual([(i["date"], i["province"]) for i in items], [("2026-12-10", "الكل")])
+
+    def test_ordinary_day_still_needs_second_source(self):
+        text = (self.VICTORY[0], self.VICTORY[1].replace("10 كانون الأول", "9 كانون الأول"))
+        items = self.run_fetch({"shafaq": [self.article("v2", *text)]}, self.tmp)
+        self.assertEqual(items, [])
+
+
 class ProvinceSplitTest(unittest.TestCase):
     def test_several_provinces_split(self):
         from fetch_official import split_provinces

@@ -1,24 +1,33 @@
 # GitHub يفحص المصادر اللي يگدر يوصلها كل ساعة (بالدقيقة 30، حتى ما يتصادم ويا
 # الحاسبة اللي تفحص على راس الساعة) — فالأخبار تنتشر بنفس السرعة حتى لو الحاسبة طافية.
 # رئاسة الوزراء وواع ودجلة يمنعون خوادم GitHub، فهذني بس من الحاسبة.
+#
+# جدول GitHub ("كل ساعة") يتأخر ويشتغل مرتين باليوم بس، فكل تشغيلة تبدّي اللي
+# بعدها: وظيفة "next" تنتظر لحد الدقيقة 30 الجاية وتشغّل الملف من جديد.
+# بس سلسلة وحدة تبقى (الأحدث تلغي الأقدم)، والجدول يرجّعها إذا انقطعت.
 name: Cloud fetch (news backup + weather)
 
 on:
   schedule:
     - cron: "30 * * * *"
   workflow_dispatch:
+    inputs:
+      chain:
+        description: "تشغيلة من السلسلة الساعية (مو يدوي)"
+        required: false
+        default: "false"
 
 permissions:
   contents: write
-
-concurrency:
-  group: data-writes
-  cancel-in-progress: false
+  actions: write
 
 jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: data-writes
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
 
@@ -41,7 +50,8 @@ jobs:
       - name: Fetch weather
         continue-on-error: true
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ $(( 10#$(date -u +%H) % 2 )) -ne 0 ]; then
+          if { [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.chain }}" = "true" ]; } \
+             && [ $(( 10#$(date -u +%H) % 2 )) -ne 0 ]; then
             echo "الطقس بالساعة الجاية"; exit 0
           fi
           python scripts/fetch_weather.py
@@ -62,3 +72,25 @@ jobs:
           done
           git fetch -q origin main
           if [ -n "$(git log origin/main..HEAD --oneline)" ]; then echo "::error::الرفع فشل"; exit 1; fi
+
+  # تشغيلة الساعة الجاية (الدقيقة 30). الأحدث تلغي الأقدم، فتبقى سلسلة وحدة.
+  next:
+    needs: fetch
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: hourly-chain
+      cancel-in-progress: true
+    steps:
+      - name: Wait for next :30
+        run: |
+          now=$(date -u +%s)
+          next=$(( (now / 3600) * 3600 + 1800 ))
+          while [ $(( next - now )) -lt 1200 ]; do next=$(( next + 3600 )); done
+          echo "الجاية: $(date -u -d @$next +%H:%M) UTC"
+          sleep $(( next - now ))
+      - name: Start next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run cloud_fetch.yml --repo "${{ github.repository }}" --ref main -f chain=true

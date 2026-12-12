@@ -11,6 +11,7 @@
   + (لإعلام الدولة) الخبر ينسب القرار لجهة رسمية (الأمانة العامة / رئيس الوزراء / محافظ ...).
 - غير هذا: إذا السبب "خفيف" (مصدر خاص، ما مذكور منو أصدر، مدارس، عدة محافظات)
   ينتظر بـ state/candidates*.json، وأول ما يأكده موقع ثاني مستقل ينتشر وحده.
+  عطلة لكل العراق بيوم ثابت بالتقويم (CALENDAR_DAYS) تنتشر من مصدر واحد.
   إذا السبب ثقيل (تخمين، نفي، استثناء، تاريخ مو واضح...) ينترك — ماكو طلب موافقة.
 - نفس القرار من أكثر من موقع ينحسب مرة وحدة (التاريخ + المحافظة + النوع).
 - أول مرة يشوف مصدر: يسجل أخباره كـ "مشافة" بدون نشر، حتى ما تنعاد أخبار قديمة.
@@ -276,6 +277,29 @@ def _add_date(found: set, year: int, month: int, day: int) -> None:
         pass
 
 
+def strip_dateline(body: str) -> str:
+    """يشيل مدينة المراسل من بداية الخبر ("شفق نيوز- بغداد ..."، "بغداد/ واع").
+
+    مدينة المراسل مو المحافظة اللي يخصها القرار — قرار مجلس الوزراء
+    يكتبونه "شفق نيوز- بغداد" وهو لكل العراق.
+    """
+    text = body.lstrip()
+    aliases = sorted(
+        (a for names in PROVINCE_ALIASES.values() for a in names), key=len, reverse=True
+    )
+    for alias in aliases:
+        name = re.escape(alias.strip())
+        # "وكالة- بغداد ..." / "وكالة – بغداد ..."
+        m = re.match(rf"^([^\n]{{0,30}}?[-–—]\s*){name}(?=[\s،,:/])", text)
+        if m:
+            return text[: m.start(0) + len(m.group(1))] + text[m.end(0):]
+        # "بغداد/ واع" / "بغداد - السومرية نيوز"
+        m = re.match(rf"^{name}\s*[/\-–—]", text)
+        if m:
+            return text[m.end(0):]
+    return body
+
+
 def find_provinces(text: str) -> set:
     found = set()
     for province, aliases in PROVINCE_ALIASES.items():
@@ -367,7 +391,7 @@ def classify(
     if "تعطيل الدوام" not in text and "تعطيل دوام" not in text and not has_gov:
         reasons.append("ما مذكور تعطيل الدوام الرسمي بوضوح")
 
-    provinces = find_provinces(text)
+    provinces = find_provinces(f"{title}\n{strip_dateline(body)}")
     if any(word in text for word in EXCEPT_WORDS):
         reasons.append("بيه استثناء (عدا/باستثناء)")
     if any(word in text for word in ALL_WORDS) or not provinces:
@@ -506,6 +530,25 @@ SOFT_REASONS = ("مصدر خاص", "منو أصدر", "يخص المدارس", "
 # ملاحظة: خبر رواتب/نتائج للإقليم ينقسم لمحافظاته الثلاث (_provinces) بدون سبب إضافي.
 MIN_SOURCES = 2
 
+# عطل ثابتة بالتقويم (نفس قائمة التطبيق: قانون العطل الرسمية + المناسبات الوطنية).
+# خبر تعطيل لكل العراق بنفس اليوم ينتشر من مصدر واحد — التقويم هو التأكيد الثاني.
+CALENDAR_DAYS = {(1, 1), (1, 6), (3, 16), (3, 21), (5, 1), (10, 3), (12, 10)}
+CALENDAR_OK_REASONS = ("مصدر خاص", "منو أصدر")
+
+
+def calendar_backed(item: dict, reason: str) -> bool:
+    """خبر عطلة عامة يطابق عطلة معروفة بالتقويم وسببه بس "مصدر خاص"."""
+    if item.get("category", "dawam") != "dawam" or item.get("status") != "holiday":
+        return False
+    if item.get("province") != ALL_PROVINCES or item.get("_provinces"):
+        return False
+    day = dt.date.fromisoformat(item["date"])
+    if (day.month, day.day) not in CALENDAR_DAYS:
+        return False
+    return all(
+        any(marker in part for marker in CALENDAR_OK_REASONS) for part in reason_parts(reason)
+    )
+
 
 def reason_parts(reason: str) -> list:
     return [part for part in reason.split("؛ ") if part]
@@ -640,7 +683,7 @@ def main() -> int:
         if kind == "pending" and not is_soft(reason):
             dropped.append((item, reason))
             continue
-        alone = kind == "confirmed" or (
+        alone = kind == "confirmed" or calendar_backed(item, reason) or (
             only_multi_province(reason) and SOURCES[source]["trust"] != "private"
         )
         for one in split_provinces(item):

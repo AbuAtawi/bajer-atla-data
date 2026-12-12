@@ -383,6 +383,42 @@ class RealNewsDec2026Test(unittest.TestCase):
         self.assertEqual((kind, item["date"], item["province"]), ("confirmed", "2026-12-10", "الكل"))
 
 
+class RealNewsDec2026MoreTest(RealNewsDec2026Test):
+    test_verb_form_is_a_holiday = None
+    test_schools_only_with_negated_offices_and_far_city = None
+    test_contract_salaries_are_not_employee_salaries = None
+    test_pmo_session_paragraph = None
+
+    def test_dual_verb(self):
+        kind, item, _ = self.run_classify(
+            "الصقيع والثلوج يعطلان دوام المدارس في السليمانية وحاج عمران",
+            "قررت مديرية تربية السليمانية تعطيل الدوام في المدارس يوم غد الأحد بسبب الثلوج.", "almada")
+        self.assertNotEqual(kind, "ignore")
+        self.assertEqual(item["province"], "السليمانية")
+
+    def test_weather_numbers_do_not_add_provinces(self):
+        _, item, _ = self.run_classify(
+            "الأنواء الجوية: موجة قطبية دون الصفر",
+            "توقعت الهيئة أن تكون درجات الحرارة في بغداد 11 درجة، والبصرة الأعلى عند 15 درجة. "
+            "إذ تقرر تعطيل الدوام الرسمي في المدارس يوم غد الأحد في محافظات السليمانية وصلاح الدين.",
+            "shafaq")
+        self.assertEqual(item.get("_provinces"), ["السليمانية", "صلاح الدين"])
+
+    def test_survey_and_admission_results_are_not_exams(self):
+        from fetch_official import classify_notice
+        for title in ("التخطيط تطلق نتائج المسح العنقودي متعدد المؤشرات",
+                      "التعليم تعلن نتائج القبول المتبادل بين الجامعات"):
+            kind, _, _ = classify_notice("r", title, title + " وزارة التعليم العالي",
+                                         dt.date(2026, 12, 12), source="ina",
+                                         link="https://example.iq/r", published=self.PUB)
+            self.assertEqual(kind, "ignore", title)
+        kind, _, _ = classify_notice("r2", "وزارة التربية تعلن نتائج الامتحانات الوزارية للثالث المتوسط",
+                                     "أعلنت وزارة التربية نتائج الامتحانات الوزارية للصف الثالث المتوسط.",
+                                     dt.date(2026, 12, 12), source="ina",
+                                     link="https://example.iq/r2", published=self.PUB)
+        self.assertNotEqual(kind, "ignore")
+
+
 class HolidayRangeTest(unittest.TestCase):
     def test_eid_range_becomes_one_item_per_day(self):
         from fetch_official import classify, split_provinces

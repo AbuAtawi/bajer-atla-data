@@ -127,7 +127,7 @@ SOURCES = {
 HOLIDAY_WORDS = ["تعطيل الدوام", "تعطيل دوام", "تعليق الدوام", "عطلة رسمية"]
 # نفس الشي بصيغة الفعل: "صلاح الدين تعطل الدوام"، "المحافظ يعطّل دوام المدارس"
 HOLIDAY_RE = re.compile(
-    r"(?<!\w)(?:تعطيل|تعطل|تعطّل|يعطل|يعطّل|عطلت|عطّلت|تعليق|تعلق|يعلق|علقت|علّقت)"
+    r"(?<!\w)(?:تعطيل|تعليق|[تي]?عطّ?ل(?:ت|ان|ون|وا)?|[تي]?علّ?ق(?:ت|ان|ون|وا)?)"
     r"\s+(?:ال)?دوام|عطلة رسمية"
 )
 # الخبر يخص الدوائر الحكومية مو بس المدارس.
@@ -448,7 +448,12 @@ def classify(
         reasons.append("ما مذكور تعطيل الدوام الرسمي بوضوح")
 
     scan = f"{title}\n{strip_dateline(body)}"
-    provinces = find_provinces(scan)
+    # المحافظات بجمل التعطيل نفسها ("تقرر تعطيل الدوام ... في السليمانية وصلاح الدين")
+    # مو بأي مكان بالخبر ("وفي بغداد 11 درجة" بخبر طقس).
+    holiday_sentences = "\n".join(
+        part for part in re.split(r"[.!؟\n]", scan) if HOLIDAY_RE.search(part)
+    )
+    provinces = find_provinces(holiday_sentences) or find_provinces(scan)
     # "وجّه محافظ صلاح الدين ..." — محافظة صاحب القرار أهم من أي مدينة ثانية بالخبر
     # ("سامراء تبعد 125 كم عن بغداد" ما تخلي القرار لبغداد).
     governed = {
@@ -514,6 +519,10 @@ RESULTS_WORDS = ["إعلان نتائج", "اعلان نتائج", "إعلان �
                  "تعلن نتائج", "أعلنت نتائج", "اعلنت نتائج", "تطلق نتائج", "أطلقت نتائج", "اطلقت نتائج"]
 RESULT_STAGES = ["السادس الإعدادي", "السادس الاعدادي", "الثالث المتوسط", "السادس الابتدائي",
                  "الدور الثاني", "الدور الثالث"]
+RESULTS_EXAM_WORDS = ["امتحان", "الامتحانات", "الوزاري", "الدور الأول", "الدور الاول", "الدور الثاني",
+                      "الدور الثالث", "السادس الإعدادي", "السادس الاعدادي", "الثالث المتوسط",
+                      "السادس الابتدائي"]
+RESULTS_EXCLUDE = ["القبول", "المسح", "الانتخابات", "التعداد", "مباراة", "الدوري", "التحقيق"]
 RESULTS_AUTHORITY = ["وزارة التربية", "وزير التربية", "وزارة التعليم العالي", "وزير التعليم العالي",
                      "المديرية العامة للتربية"]
 # كلمات تخلي الخبر "موعد" أو تأخير مو إعلان فعلي
@@ -540,7 +549,10 @@ def classify_notice(
     text = f"{title}\n{body}"
     is_salary = bool(SALARY_RE.search(text)) and any(w in text for w in SALARY_SCOPE) \
         and not any(w in title for w in SALARY_EXCLUDE)
-    is_results = any(w in text for w in RESULTS_WORDS)
+    # نتائج امتحانات بس — مو "نتائج المسح" ولا "نتائج القبول"
+    is_results = (any(w in text for w in RESULTS_WORDS)
+                  and any(w in text for w in RESULTS_EXAM_WORDS)
+                  and not any(w in text for w in RESULTS_EXCLUDE))
     if not (is_salary or is_results):
         return "ignore", None, "مو خبر رواتب أو نتائج"
     if any(w in title for w in SPECULATION_WORDS + NOTICE_SPECULATION):

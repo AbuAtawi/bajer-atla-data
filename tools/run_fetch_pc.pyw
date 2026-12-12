@@ -50,10 +50,28 @@ def trim_log() -> None:
             LOG.write_text("\n".join(lines[-500:]) + "\n", encoding="utf-8")
 
 
+def pull() -> bool:
+    if run("git", "pull", "--rebase", "--quiet").returncode == 0:
+        return True
+    # ما نخلي المجلد بنص rebase (يعلگ كل الفحوصات الجاية)
+    run("git", "rebase", "--abort")
+    return False
+
+
+def push() -> bool:
+    for _ in range(3):
+        if run("git", "push", "-q").returncode == 0:
+            return True
+        # GitHub رفع قبلنا: ناخذ تغييره ونعيد
+        if not pull():
+            return False
+    return False
+
+
 def main() -> None:
     try:
-        if run("git", "pull", "--rebase", "--quiet").returncode != 0:
-            raise RuntimeError("git pull فشل (النت؟ أو أكو تعديل بالمجلد ما انرفع)")
+        if not pull():
+            raise RuntimeError("git pull فشل (النت؟ أو تعارض ويا رفعة GitHub)")
 
         result = run(python_exe(), "scripts/fetch_official.py")
         output = (result.stdout + result.stderr).strip().replace("\n", " | ")
@@ -72,8 +90,8 @@ def main() -> None:
         run("git", "add", "-A", "--", *paths)
         if run("git", "diff", "--cached", "--quiet").returncode != 0:
             run("git", "commit", "-q", "-m", "تحديث تلقائي من الحاسبة")
-            if run("git", "push", "-q").returncode != 0:
-                raise RuntimeError("git push فشل")
+            if not push():
+                raise RuntimeError("git push فشل (ينرفع بالمرة الجاية)")
             log("انرفع لـ GitHub")
     except Exception as error:  # noqa: BLE001
         log(f"خطأ: {error}")

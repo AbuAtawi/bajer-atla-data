@@ -1,7 +1,21 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-12T23:04:55+03:00",
+  "updatedAt": "2026-12-13T21:30:16+03:00",
   "items": [
+    {
+      "id": "sumaria-00c7959645",
+      "date": "2026-12-14",
+      "status": "holiday",
+      "province": "ديالى",
+      "titleAr": "ديالى تعلن تعطيل الدوام الرسمي في المدارس يوم غد",
+      "textAr": "محافظة ديالى تعلن تعطيل الدوام الرسمي في المدارس يوم غد الإثنين بسبب الأمطار\n\nأكدته أيضاً: شبكة 964، شفق نيوز",
+      "sourceAr": "السومرية نيوز",
+      "sourceKu": "السومرية نيوز",
+      "sourceUrl": "https://www.alsumaria.tv/news/localnews/583760/%d8%af%d9%8a%d8%a7%d9%84%d9%89-%d8%aa%d8%b9%d9%84%d9%86-%d8%aa%d8%b9%d8%b7%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%88%d8%a7%d9%85-%d8%a7%d9%84%d8%b1%d8%b3%d9%85%d9%8a-%d9%81%d9%8a-%d8%a7%d9%84%d9%85%d8%af%d8%a7%d8%b1%d8%b3-%d9%8a%d9%88%d9%85-%d8%ba%d8%af?src=rss&utm_source=thewall360&utm_medium=rss-articles&utm_campaign=rss&utm_term=Rss",
+      "publishedAt": "2026-12-13T21:30:16+03:00",
+      "auto": true,
+      "category": "school"
+    },
     {
       "id": "ina-fe8ebddfe9",
       "date": "2026-12-13",

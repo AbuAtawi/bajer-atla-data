@@ -1,16 +1,16 @@
 {
   "provinces": {
     "بغداد": {
-      "temp": 7.2,
+      "temp": 5.8,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": 5,
+        "min": 4,
         "max": 14,
         "symbol": "clearsky"
       }
     },
     "البصرة": {
-      "temp": 9.8,
+      "temp": 8.1,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 6,
@@ -19,79 +19,61 @@
       }
     },
     "نينوى": {
-      "temp": 3.8,
+      "temp": 2.6,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": 2,
-        "max": 13,
-        "symbol": "clearsky"
+        "min": 1,
+        "max": 14,
+        "symbol": "fair"
       }
     },
     "أربيل": {
-      "temp": 4.2,
+      "temp": 1.9,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 2,
-        "max": 14,
+        "max": 15,
         "symbol": "clearsky"
       }
     },
     "السليمانية": {
-      "temp": 0.0,
+      "temp": -2.3,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": -3,
-        "max": 13,
+        "min": -2,
+        "max": 14,
         "symbol": "clearsky"
       }
     },
     "دهوك": {
-      "temp": 4.8,
+      "temp": 7.1,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": 5,
-        "max": 14,
-        "symbol": "clearsky"
+        "min": 7,
+        "max": 15,
+        "symbol": "fair"
       }
     },
     "كركوك": {
-      "temp": 5.0,
+      "temp": 4.0,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": 4,
-        "max": 14,
+        "min": 3,
+        "max": 15,
         "symbol": "clearsky"
       }
     },
     "الأنبار": {
-      "temp": 6.1,
+      "temp": 4.4,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": 4,
-        "max": 14,
-        "symbol": "clearsky"
+        "min": 3,
+        "max": 13,
+        "symbol": "fair"
       }
     },
     "النجف": {
-      "temp": 7.3,
-      "symbol": "clearsky",
-      "tomorrow": {
-        "min": 5,
-        "max": 14,
-        "symbol": "clearsky"
-      }
-    },
-    "كربلاء": {
-      "temp": 6.3,
-      "symbol": "clearsky",
-      "tomorrow": {
-        "min": 5,
-        "max": 13,
-        "symbol": "clearsky"
-      }
-    },
-    "بابل": {
-      "temp": 6.0,
+      "temp": 6.1,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 5,
@@ -99,8 +81,26 @@
         "symbol": "clearsky"
       }
     },
+    "كربلاء": {
+      "temp": 5.7,
+      "symbol": "clearsky",
+      "tomorrow": {
+        "min": 5,
+        "max": 13,
+        "symbol": "fair"
+      }
+    },
+    "بابل": {
+      "temp": 4.9,
+      "symbol": "clearsky",
+      "tomorrow": {
+        "min": 4,
+        "max": 15,
+        "symbol": "clearsky"
+      }
+    },
     "ديالى": {
-      "temp": 5.4,
+      "temp": 3.8,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 3,
@@ -109,7 +109,7 @@
       }
     },
     "واسط": {
-      "temp": 7.5,
+      "temp": 6.3,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 5,
@@ -118,7 +118,7 @@
       }
     },
     "ميسان": {
-      "temp": 7.7,
+      "temp": 6.5,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 5,
@@ -127,7 +127,7 @@
       }
     },
     "ذي قار": {
-      "temp": 7.6,
+      "temp": 6.2,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 4,
@@ -136,25 +136,25 @@
       }
     },
     "المثنى": {
-      "temp": 7.6,
+      "temp": 6.2,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": 5,
+        "min": 4,
         "max": 16,
         "symbol": "clearsky"
       }
     },
     "صلاح الدين": {
-      "temp": 4.9,
+      "temp": 3.6,
       "symbol": "clearsky",
       "tomorrow": {
-        "min": 3,
-        "max": 13,
+        "min": 1,
+        "max": 12,
         "symbol": "clearsky"
       }
     },
     "القادسية": {
-      "temp": 6.5,
+      "temp": 5.1,
       "symbol": "clearsky",
       "tomorrow": {
         "min": 4,
@@ -163,7 +163,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-21T23:24+03:00",
+  "updatedAt": "2026-12-22T01:30+03:00",
   "source": "MET Norway",
   "license": "CC BY 4.0"
 }

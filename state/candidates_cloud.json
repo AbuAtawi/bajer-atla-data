@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "key": "2026-12-23|الكل|holiday|dawam",
+    "source": "sumaria",
+    "item": {
+      "id": "sumaria-688e8cf5c5",
+      "date": "2026-12-23",
+      "status": "holiday",
+      "province": "الكل",
+      "titleAr": "محافظة تعطل الدوام الرسمي غدا الاربعاء",
+      "textAr": "محافظة تعطل الدوام الرسمي غدا الاربعاء",
+      "sourceAr": "السومرية نيوز",
+      "sourceKu": "السومرية نيوز",
+      "sourceUrl": "https://www.alsumaria.tv/news/localnews/584387/%d9%85%d8%ad%d8%a7%d9%81%d8%b8%d8%a9-%d8%aa%d8%b9%d8%b7%d9%84-%d8%a7%d9%84%d8%af%d9%88%d8%a7%d9%85-%d8%a7%d9%84%d8%b1%d8%b3%d9%85%d9%8a-%d8%ba%d8%af%d8%a7-%d8%a7%d9%84%d8%a7%d8%b1%d8%a8%d8%b9%d8%a7%d8%a1?src=rss&utm_source=thewall360&utm_medium=rss-articles&utm_campaign=rss&utm_term=Rss",
+      "publishedAt": "2026-12-22T14:31:02+03:00",
+      "auto": true
+    },
+    "reason": "مصدر خاص (السومرية نيوز) — لازم تتأكد من الجهة الرسمية"
+  }
+]

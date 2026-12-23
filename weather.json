@@ -1,8 +1,8 @@
 {
   "provinces": {
     "بغداد": {
-      "temp": 8.8,
-      "symbol": "clearsky",
+      "temp": 8.3,
+      "symbol": "fair",
       "tomorrow": {
         "min": 6,
         "max": 16,
@@ -28,8 +28,8 @@
       }
     },
     "أربيل": {
-      "temp": 5.7,
-      "symbol": "partlycloudy",
+      "temp": 4.6,
+      "symbol": "fair",
       "tomorrow": {
         "min": 2,
         "max": 17,
@@ -55,8 +55,8 @@
       }
     },
     "كركوك": {
-      "temp": 7.0,
-      "symbol": "fair",
+      "temp": 7.8,
+      "symbol": "clearsky",
       "tomorrow": {
         "min": 8,
         "max": 19,
@@ -163,7 +163,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-23T21:08+03:00",
+  "updatedAt": "2026-12-23T21:30+03:00",
   "source": "MET Norway",
   "license": "CC BY 4.0"
 }

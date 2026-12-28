@@ -1,7 +1,7 @@
 {
   "provinces": {
     "بغداد": {
-      "temp": 14.3,
+      "temp": 14.4,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 9,
@@ -10,7 +10,7 @@
       }
     },
     "البصرة": {
-      "temp": 15.3,
+      "temp": 16.3,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 14,
@@ -19,8 +19,8 @@
       }
     },
     "نينوى": {
-      "temp": 10.0,
-      "symbol": "rain",
+      "temp": 10.2,
+      "symbol": "cloudy",
       "tomorrow": {
         "min": 7,
         "max": 12,
@@ -28,8 +28,8 @@
       }
     },
     "أربيل": {
-      "temp": 11.6,
-      "symbol": "cloudy",
+      "temp": 10.4,
+      "symbol": "lightrain",
       "tomorrow": {
         "min": 8,
         "max": 13,
@@ -37,8 +37,8 @@
       }
     },
     "السليمانية": {
-      "temp": 2.4,
-      "symbol": "cloudy",
+      "temp": 3.6,
+      "symbol": "partlycloudy",
       "tomorrow": {
         "min": 5,
         "max": 9,
@@ -46,7 +46,7 @@
       }
     },
     "دهوك": {
-      "temp": 9.6,
+      "temp": 8.9,
       "symbol": "rain",
       "tomorrow": {
         "min": 6,
@@ -55,7 +55,7 @@
       }
     },
     "كركوك": {
-      "temp": 12.1,
+      "temp": 11.6,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 8,
@@ -65,7 +65,7 @@
     },
     "الأنبار": {
       "temp": 13.2,
-      "symbol": "partlycloudy",
+      "symbol": "lightrainshowers",
       "tomorrow": {
         "min": 7,
         "max": 18,
@@ -73,7 +73,7 @@
       }
     },
     "النجف": {
-      "temp": 13.7,
+      "temp": 13.9,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 8,
@@ -82,7 +82,7 @@
       }
     },
     "كربلاء": {
-      "temp": 13.4,
+      "temp": 13.7,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 8,
@@ -91,7 +91,7 @@
       }
     },
     "بابل": {
-      "temp": 13.5,
+      "temp": 14.2,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 8,
@@ -100,8 +100,8 @@
       }
     },
     "ديالى": {
-      "temp": 14.3,
-      "symbol": "partlycloudy",
+      "temp": 14.7,
+      "symbol": "fair",
       "tomorrow": {
         "min": 10,
         "max": 18,
@@ -109,7 +109,7 @@
       }
     },
     "واسط": {
-      "temp": 13.5,
+      "temp": 14.1,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 10,
@@ -118,7 +118,7 @@
       }
     },
     "ميسان": {
-      "temp": 12.9,
+      "temp": 14.0,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 12,
@@ -127,7 +127,7 @@
       }
     },
     "ذي قار": {
-      "temp": 14.8,
+      "temp": 15.8,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 9,
@@ -136,7 +136,7 @@
       }
     },
     "المثنى": {
-      "temp": 13.5,
+      "temp": 14.1,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 9,
@@ -145,8 +145,8 @@
       }
     },
     "صلاح الدين": {
-      "temp": 12.8,
-      "symbol": "partlycloudy",
+      "temp": 13.0,
+      "symbol": "lightrainshowers",
       "tomorrow": {
         "min": 6,
         "max": 16,
@@ -154,7 +154,7 @@
       }
     },
     "القادسية": {
-      "temp": 13.8,
+      "temp": 14.5,
       "symbol": "partlycloudy",
       "tomorrow": {
         "min": 8,
@@ -163,7 +163,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-28T05:30+03:00",
+  "updatedAt": "2026-12-28T07:30+03:00",
   "source": "MET Norway",
   "license": "CC BY 4.0"
 }

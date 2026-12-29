@@ -100,4 +100,10 @@ jobs:
       - name: Start next run
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run cloud_fetch.yml --repo "${{ github.repository }}" --ref main -f chain=true
+        # انقطاع شبكة لحظي چان يقطع السلسلة (27/12/2026)، فنعيد المحاولة
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            gh workflow run cloud_fetch.yml --repo "${{ github.repository }}" --ref main -f chain=true && exit 0
+            echo "محاولة $i فشلت"; sleep 30
+          done
+          exit 1

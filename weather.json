@@ -1,8 +1,8 @@
 {
   "provinces": {
     "بغداد": {
-      "temp": 17.5,
-      "symbol": "fair",
+      "temp": 18.9,
+      "symbol": "partlycloudy",
       "tomorrow": {
         "min": 10,
         "max": 18,
@@ -19,8 +19,8 @@
       }
     },
     "نينوى": {
-      "temp": 10.0,
-      "symbol": "lightrainshowers",
+      "temp": 10.8,
+      "symbol": "partlycloudy",
       "tomorrow": {
         "min": 8,
         "max": 10,
@@ -28,8 +28,8 @@
       }
     },
     "أربيل": {
-      "temp": 10.8,
-      "symbol": "lightrain",
+      "temp": 10.9,
+      "symbol": "cloudy",
       "tomorrow": {
         "min": 8,
         "max": 10,
@@ -163,7 +163,7 @@
       }
     }
   },
-  "updatedAt": "2026-12-29T11:03+03:00",
+  "updatedAt": "2026-12-29T11:30+03:00",
   "source": "MET Norway",
   "license": "CC BY 4.0"
 }

@@ -240,7 +240,9 @@ class AutoPublishTest(unittest.TestCase):
     def run_fetch(self, articles_by_source, tmp):
         import fetch_official as fo
         saved = (fo.ROOT, fo.NEWS_PATH, fo.SEEN_PATH, fo.LAST_CHECK_PATH, fo.collect, sys.argv)
+        saved_fetch = fo.fetch
         try:
+            fo.fetch = lambda url: getattr(self, "PAGE", "")  # بدون إنترنت بالاختبار
             fo.ROOT = tmp
             fo.NEWS_PATH = tmp / "news.json"
             fo.SEEN_PATH = tmp / "state" / "seen.json"
@@ -252,6 +254,7 @@ class AutoPublishTest(unittest.TestCase):
             return json.loads(fo.NEWS_PATH.read_text(encoding="utf-8"))["items"]
         finally:
             fo.ROOT, fo.NEWS_PATH, fo.SEEN_PATH, fo.LAST_CHECK_PATH, fo.collect, sys.argv = saved
+            fo.fetch = saved_fetch
 
     def article(self, guid, title, body):
         return {"guid": guid, "title": title, "body": body, "link": "https://example.iq/" + guid,
@@ -325,9 +328,15 @@ class CalendarAndDatelineTest(AutoPublishTest):
         items = self.run_fetch({"shafaq": [self.article("v1", *self.VICTORY)]}, self.tmp)
         self.assertEqual([(i["date"], i["province"]) for i in items], [("2026-12-10", "الكل")])
 
-    def test_ordinary_day_still_needs_second_source(self):
-        text = (self.VICTORY[0], self.VICTORY[1].replace("10 كانون الأول", "9 كانون الأول"))
+    def test_governor_decision_still_needs_second_source(self):
+        text = ("محافظ النجف يعطل الدوام الرسمي غداً", "وجّه محافظ النجف بتعطيل الدوام الرسمي غداً الأربعاء.")
         items = self.run_fetch({"shafaq": [self.article("v2", *text)]}, self.tmp)
+        self.assertEqual(items, [])
+
+    def test_weekday_that_does_not_match_the_date_never_publishes(self):
+        # 9/12/2026 أربعاء مو خميس
+        text = (self.VICTORY[0], self.VICTORY[1].replace("10 كانون الأول", "9 كانون الأول"))
+        items = self.run_fetch({"shafaq": [self.article("v3", *text)]}, self.tmp)
         self.assertEqual(items, [])
 
 
@@ -431,14 +440,165 @@ class HolidayRangeTest(unittest.TestCase):
         days = [i["date"] for i in split_provinces(item)]
         self.assertEqual(days, ["2026-03-29", "2026-03-30", "2026-03-31", "2026-04-01", "2026-04-02"])
 
-    def test_two_unrelated_dates_stay_doubtful(self):
+    def test_statement_date_is_not_a_holiday(self):
         from fetch_official import classify
-        kind, _, reason = classify(
+        kind, item, reason = classify(
             "e2", "تعطيل الدوام الرسمي",
             "قرر مجلس الوزراء في جلسته بتاريخ 8/12/2026 تعطيل الدوام الرسمي يوم 10/12/2026 "
             "في جميع المحافظات حتى يتسنى للمواطنين المشاركة.",
             dt.date(2026, 12, 8), source="pmo", link="https://pmo.iq/?article=2")
+        self.assertEqual((kind, item["date"], item.get("_dates")), ("confirmed", "2026-12-10", None), reason)
+
+    def test_two_unrelated_dates_stay_doubtful(self):
+        from fetch_official import classify, is_soft
+        _, _, reason = classify(
+            "e3", "تعطيل الدوام الرسمي",
+            "قرر مجلس الوزراء تعطيل الدوام الرسمي يوم 10/12/2026 وتأجيل الامتحانات ليوم 14/12/2026.",
+            dt.date(2026, 12, 8), source="pmo", link="https://pmo.iq/?article=3")
         self.assertIn("أكثر من تاريخ", reason)
+        self.assertFalse(is_soft(reason))
+
+
+class LateDecember2026Test(AutoPublishTest):
+    """عطلة الخميس 24/12/2026 (أعياد الميلاد) و3-4/1/2027 ضاعن رغم إن أكثر من موقع نشرهن.
+
+    النصوص من الأخبار الحقيقية. تعليق بالمتجر: "الأربعاء يقول باجر دوام رسمي وطلعت عطلة".
+    """
+
+    test_one_private_source_waits = None
+    test_second_source_publishes_automatically = None
+    test_speculation_never_publishes = None
+    TODAY = "2026-12-22"
+    PUBLISHED = dt.datetime(2026, 12, 22, 17, 0, tzinfo=dt.timezone.utc)
+    KADHIM = [("2027-01-03", "الكل"), ("2027-01-04", "الكل")]
+
+    def days(self, source, title, body, tmp=None):
+        items = self.run_fetch({source: [self.article("x-" + source, title, body)]}, self.tmp)
+        return sorted((i["date"], i["province"]) for i in items if i.get("category", "dawam") == "dawam")
+
+    def setUp(self):
+        super().setUp()
+        import json
+        seen = {s: [] for s in ("sumaria", "shafaq", "964", "baghdadtoday", "alrasheed", "almada")}
+        (self.tmp / "state" / "seen.json").write_text(json.dumps(seen), encoding="utf-8")
+
+    def test_christmas_from_alrasheed(self):
+        self.assertEqual(self.days(
+            "alrasheed", "مجلس الوزراء يقرر تعطيل الدوام الرسمي يوم الخميس المقبل",
+            "مجلس الوزراء يقرر تعطيل الدوام الرسمي ليوم الخميس المقبل الموافق 24 كانون الأول 2026، "
+            "لمناسبة أعياد الميلاد المجيد.\nالمكتب الإعلامي لرئيس مجلس الوزراء\n22- كانون الأول-2026"),
+            [("2026-12-24", "الكل")])
+
+    def test_outlet_name_is_not_baghdad(self):
+        self.assertEqual(self.days(
+            "baghdadtoday", "مجلس الوزراء يعلن الخميس المقبل عطلة رسمية بمناسبة أعياد الميلاد-عاجل",
+            "بغداد اليوم -"), [("2026-12-24", "الكل")])
+
+    def test_baghdad_today_as_place_is_baghdad(self):
+        from fetch_official import classify
+        _, item, _ = classify("b", "تعطيل الدوام الرسمي في بغداد اليوم",
+                              "وجّه محافظ بغداد بتعطيل الدوام الرسمي في بغداد اليوم.",
+                              dt.date(2026, 12, 22), source="sumaria", link="https://example.iq/b",
+                              published=self.PUBLISHED)
+        self.assertEqual((item["province"], item["date"]), ("بغداد", "2026-12-22"))
+
+    def check_kadhim(self, source, title, body):
+        type(self).TODAY, saved = "2026-12-29", type(self).TODAY
+        type(self).PUBLISHED, pub = dt.datetime(2026, 12, 29, 13, 2, tzinfo=dt.timezone.utc), type(self).PUBLISHED
+        try:
+            self.assertEqual(self.days(source, title, body), self.KADHIM)
+        finally:
+            type(self).TODAY, type(self).PUBLISHED = saved, pub
+
+    def test_two_days_with_statement_date(self):
+        self.check_kadhim(
+            "baghdadtoday", "تعطيل الدوام الرسمي ليومي الأحد والاثنين المقبلين بذكرى استشهاد الإمام الكاظم (ع)",
+            "بغداد اليوم – بغداد قرر مجلس الوزراء، اليوم الثلاثاء (29 كانون الأول 2026)، تعطيل الدوام الرسمي "
+            "يومي الأحد والاثنين المقبلين، الموافقين 3 و4 كانون الثاني 2027، بمناسبة إحياء ذكرى استشهاد الإمام "
+            "الكاظم (ع). ويتضمن القرار تعطيل الدوام الرسمي في عموم مؤسسات الدولة، وفقا لما ورد في بيان المكتب "
+            'الإعلامي لرئيس مجلس الوزراء، الذي تلقته "بغداد اليوم".')
+
+    def test_two_weekdays_of_next_week_without_date(self):
+        self.check_kadhim(
+            "sumaria", "مجلس الوزراء يقرر تعطيل الدوام الرسمي ليومي الأحد والاثنين من الأسبوع المقبل",
+            "قرر مجلس الوزراء، اليوم الثلاثاء، تعطيل الدوام الرسمي ليومي الأحد والاثنين من الأسبوع المقبل.")
+
+    def test_two_days_with_slash_month(self):
+        self.check_kadhim(
+            "shafaq", "مجلس الوزراء يعلن تعطيل الدوام الرسمي يومين مطلع كانون الثاني",
+            "شفق نيوز- بغداد قرر مجلس الوزراء تعطيل الدوام الرسمي يومي الأحد والاثنين المقبلين، الموافقين 3 و4 "
+            "كانون الثاني 2027. وبحسب المكتب الإعلامي الحكومي، فإن القرار جاء بمناسبة ذكرى استشهاد الإمام الكاظم.")
+
+    def test_headline_only_feed_reads_the_page(self):
+        title = "عطلة رسمية في العراق 3 و4 كانون الثاني.. الأحد والاثنين المقبلين"
+        self.PAGE = (
+            f"<h1>{title}</h1><p>قرر مجلس الوزراء، اليوم الثلاثاء (29 كانون الأول 2026)، تعطيل الدوام الرسمي في "
+            "عموم العراق ليومي الأحد والاثنين المقبلين، الموافقين 3 و4 كانون الثاني 2027.</p>"
+            "<li><a href='/old'>مجلس الوزراء يقرر تعطيل الدوام الرسمي ليوم الخميس المقبل</a></li>")
+        self.check_kadhim("964", title, title)
+
+    def test_seen_holiday_news_is_read_again(self):
+        # خبر تعلّم "مقروء" بقواعد قديمة وما انتشر — ينتشر بالفحص الجاي
+        import json
+        guid = "x-baghdadtoday"
+        seen = {"baghdadtoday": [guid]}
+        (self.tmp / "state" / "seen.json").write_text(json.dumps(seen), encoding="utf-8")
+        title = "مجلس الوزراء يعلن الخميس المقبل عطلة رسمية بمناسبة أعياد الميلاد-عاجل"
+        for _ in range(2):  # والتكرار ما يصير
+            self.assertEqual(self.days("baghdadtoday", title, "بغداد اليوم -"), [("2026-12-24", "الكل")])
+
+    def test_old_undated_article_is_not_read_again(self):
+        import json
+        seen = {"pmo": ["4698"]}
+        (self.tmp / "state" / "seen.json").write_text(json.dumps(seen), encoding="utf-8")
+        old = dict(self.article("4698", "قرر مجلس الوزراء تعطيل الدوام الرسمي يوم الأربعاء",
+                                "قرر مجلس الوزراء تعطيل الدوام الرسمي يوم الأربعاء."), published=None)
+        self.assertEqual(self.run_fetch({"pmo": [old]}, self.tmp), [])
+
+    def test_unnamed_province_is_not_all_iraq(self):
+        from fetch_official import classify, is_soft
+        _, item, reason = classify("u", "محافظة تعطل الدوام الرسمي غدا الاربعاء", "محافظة تعطل الدوام الرسمي غدا الاربعاء",
+                                   dt.date(2026, 12, 22), source="sumaria", link="https://example.iq/u",
+                                   published=self.PUBLISHED)
+        self.assertFalse(is_soft(reason), reason)
+
+    def test_christians_only_holiday_is_not_for_all(self):
+        from fetch_official import classify, is_soft
+        _, item, reason = classify(
+            "n", "نينوى تعطل الدوام للمسيحيين يومي 24 و25 كانون الأول",
+            "بغداد/المدىوجه محافظ نينوى، بتعطيل الدوام الرسمي في جميع دوائر ومؤسسات المحافظة أمام الموظفين من "
+            "أبناء المكون المسيحي، يومي 24 و25 كانون الأول 2026.", dt.date(2026, 12, 22), source="almada",
+            link="https://example.iq/n", published=self.PUBLISHED)
+        self.assertFalse(is_soft(reason), reason)
+
+    def test_words_inside_other_words(self):
+        from fetch_official import DENIAL_WORDS, SPECULATION_WORDS, has_word
+        self.assertFalse(has_word(DENIAL_WORDS, "تنفيذ القرار في عموم العراق"))
+        self.assertFalse(has_word(SPECULATION_WORDS, "أهل المحافظة"))
+        self.assertTrue(has_word(DENIAL_WORDS, "الأمانة العامة تنفي تعطيل الدوام"))
+        self.assertTrue(has_word(SPECULATION_WORDS, "العطلة المرتقبة"))
+
+    def test_security_exception_does_not_drop_the_holiday(self):
+        self.assertEqual(self.days(
+            "shafaq", "مجلس الوزراء يعطل الدوام الرسمي الخميس",
+            "قرر مجلس الوزراء تعطيل الدوام الرسمي يوم الخميس 24 كانون الأول 2026 عدا الدوائر الأمنية والخدمية."),
+            [("2026-12-24", "الكل")])
+
+    def test_cancelled_or_denied_holiday_never_publishes(self):
+        for title in ("مجلس الوزراء يقرر إلغاء تعطيل الدوام الرسمي يوم الخميس 24 كانون الأول 2026",
+                      "مجلس الوزراء ينفي تعطيل الدوام الرسمي يوم الخميس 24 كانون الأول 2026",
+                      "هل يقرر مجلس الوزراء تعطيل الدوام الرسمي يوم الخميس 24 كانون الأول 2026؟"):
+            self.assertEqual(self.days("shafaq", title, title), [], title)
+
+    def test_districts_do_not_make_the_whole_province_off(self):
+        from fetch_official import classify, is_soft
+        _, item, reason = classify(
+            "d", "صلاح الدين تعطل الدوام بثلاثة اقضية ليومين",
+            "وجّه محافظ صلاح الدين بتعطيل الدوام الرسمي في أقضية سامراء وبلد والدجيل يومي 23 و24 كانون الأول 2026.",
+            dt.date(2026, 12, 22), source="shafaq", link="https://example.iq/d", published=self.PUBLISHED)
+        self.assertEqual((item["province"], item["category"], item["_dates"]),
+                         ("صلاح الدين", "hours", ["2026-12-23", "2026-12-24"]))
+        self.assertTrue(is_soft(reason), reason)
 
 
 class ProvinceSplitTest(unittest.TestCase):

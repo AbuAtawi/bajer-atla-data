@@ -13,6 +13,8 @@
   ينتظر بـ state/candidates*.json، وأول ما يأكده موقع ثاني مستقل ينتشر وحده.
   عطلة لكل العراق بيوم ثابت بالتقويم (CALENDAR_DAYS) تنتشر من مصدر واحد.
   إذا السبب ثقيل (تخمين، نفي، استثناء، تاريخ مو واضح...) ينترك — ماكو طلب موافقة.
+- قرار لكل العراق منسوب لمجلس الوزراء وبيه يوم واضح ينتشر من مصدر واحد (cabinet_backed).
+- التاريخ والمحافظة ينقرن من جمل القرار نفسها (decision_sentences)، مو من كل الخبر.
 - نفس القرار من أكثر من موقع ينحسب مرة وحدة (التاريخ + المحافظة + النوع).
 - أول مرة يشوف مصدر: يسجل أخباره كـ "مشافة" بدون نشر، حتى ما تنعاد أخبار قديمة.
 
@@ -143,19 +145,37 @@ SCHOOL_AUTHORITY_WORDS = ["وزير التربية", "وزارة التربية"
 SCHOOL_ONLY_MARKERS = ["المدارس فقط", "مدارس فقط", "يقتصر على المدارس", "يقتصر على المؤسسات التربوية",
                        "ولا يشمل بقية الدوائر", "ولا يشمل الدوائر", "لا يشمل الدوائر"]
 EXCEPT_WORDS = ["عدا", "باستثناء", "ما عدا", "استثناء"]
-ALL_WORDS = ["جميع المحافظات", "كافة المحافظات", "عموم العراق", "جميع أنحاء العراق"]
+ALL_WORDS = ["جميع المحافظات", "كافة المحافظات", "عموم المحافظات", "عموم العراق", "جميع أنحاء العراق",
+             "جميع انحاء العراق", "عموم البلاد", "جميع أنحاء البلاد", "عموم مؤسسات الدولة"]
 # جهات تصدر قرار التعطيل — إعلام الدولة لازم ينسب الخبر لوحدة منها.
 AUTHORITY_WORDS = [
     "الأمانة العامة لمجلس الوزراء", "الامانة العامة لمجلس الوزراء",
     "رئيس مجلس الوزراء", "رئيس الوزراء", "مكتب رئيس الوزراء", "مجلس الوزراء",
     "محافظ ", "مجلس محافظة", "ديوان المحافظة", "حكومة إقليم",
 ]
-# تخمين أو مطالبة أو نفي — مو قرار.
+# تخمين أو مطالبة — مو قرار. تنفحص بالعنوان وجمل التعطيل بس.
 SPECULATION_WORDS = [
-    "؟", "مرتقبة", "مرتقب", "متوقعة", "توقعات", "مطالبات", "مطالبة", "يطالب",
-    "مقترح", "شائعات", "حقيقة", "تنفي", "نفي", "ينفي", "لا صحة", "هل ",
-    "لا قرار", "لا توجد عطلة", "لا عطلة",
+    "؟", "مرتقبة", "مرتقب", "متوقعة", "توقعات", "مطالبات", "مطالبة", "يطالب", "تطالب",
+    "مقترح", "شائعات", "حقيقة", "هل",
 ]
+# نفي أو إلغاء — ينفحص بالخبر كله.
+DENIAL_WORDS = [
+    "تنفي", "نفي", "ينفي", "نفى", "نفت", "لا صحة", "غير صحيح", "لا قرار", "لا توجد عطلة",
+    "لا عطلة", "عدم تعطيل", "إلغاء تعطيل", "الغاء تعطيل", "إلغاء العطلة", "الغاء العطلة",
+    "إلغاء عطلة", "الغاء عطلة", "لن يتم تعطيل", "لا تعطيل",
+]
+
+
+def has_word(words: list, text: str) -> bool:
+    """كلمة كاملة (ويا ال/و/ب...). "تنفي" ما تنحسب من "تنفيذ"، ولا "هل" من "أهل"."""
+    for word in words:
+        if word == "؟":
+            if "؟" in text:
+                return True
+        elif re.search(rf"(?<!\w)(?:و|ف)?(?:ال|بال|لل|ب|ل)?{re.escape(word)}(?!\w)", text):
+            return True
+    return False
+
 
 MONTHS = {
     "كانون الثاني": 1, "شباط": 2, "آذار": 3, "اذار": 3, "نيسان": 4,
@@ -172,7 +192,7 @@ WEEKDAYS = {
     "الخميس": 3, "الجمعة": 4, "السبت": 5, "الأحد": 6, "الاحد": 6,
 }
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-MAX_DAYS_AHEAD = 10
+MAX_DAYS_AHEAD = 30  # العيد ينعلن قبل أسبوعين أحياناً
 
 
 def fetch(url: str) -> str:
@@ -191,7 +211,7 @@ def fetch(url: str) -> str:
 def strip_html(value: str) -> str:
     value = re.sub(r"<br\s*/?>", "\n", value or "", flags=re.I)
     value = re.sub(r"<[^>]+>", " ", value)
-    value = htmllib.unescape(value)
+    value = htmllib.unescape(htmllib.unescape(value)).replace("\xa0", " ")
     return re.sub(r"[ \t ]+", " ", value).strip()
 
 
@@ -236,6 +256,26 @@ def pmo_full(article: dict) -> dict:
     return dict(article, title=hits[0][:160], body="\n".join(hits))
 
 
+def full_article(article: dict) -> dict:
+    """بعض المواقع تنشر العنوان بس بالـ RSS: ناخذ فقرات القرار من صفحة الخبر.
+
+    عناوين "أخبار ذات صلة" (روابط، بدون نقطة بالأخير) ما تنحسب — ممكن تكون عطلة قديمة.
+    """
+    page = fetch(article["link"])
+    page = re.sub(r"<(script|style)[\s\S]*?</\1>", " ", page, flags=re.I)
+    page = re.sub(r"<a\b[^>]*>([\s\S]*?)</a>",
+                  lambda m: m.group(1) if len(strip_html(m.group(1))) < 25 else "\n", page, flags=re.I)
+    parts = re.split(r"</p>|<br\s*/?>|</div>|</h\d>|</li>", page, flags=re.I)
+    texts = [re.sub(r"\s+", " ", strip_html(part)) for part in parts]
+    hits = [t for t in texts if 40 < len(t) < 900 and re.search(r"[.”\"»]$", t)
+            and (DAWAM_RE.search(t) or DAY_OFF_RE.search(t))]
+    hits = [h for h in dict.fromkeys(hits) if h not in article["body"]][:3]
+    if not hits:
+        return article
+    body = article["body"] if article["body"] != article["title"] else ""
+    return dict(article, body="\n".join(([body] if body else []) + hits))
+
+
 def parse_rss(xml_text: str) -> list:
     """يرجع [{guid, title, body, link, published}] من RSS."""
     # بعض المواقع تحط كيانات HTML (مثل &nbsp;) بالـ RSS — نصلحها حتى ما يفشل التحليل.
@@ -273,63 +313,61 @@ def parse_rss(xml_text: str) -> list:
     return items
 
 
-def find_dates(text: str, today: dt.date) -> set:
-    """كل التواريخ الصريحة بالنص."""
-    text = text.translate(ARABIC_DIGITS)
-    found = set()
-    for d, m, y in re.findall(r"\b(\d{1,2})[/\-.](\d{1,2})[/\-.](20\d{2})\b", text):
-        _add_date(found, int(y), int(m), int(d))
-    for y, m, d in re.findall(r"\b(20\d{2})[/\-.](\d{1,2})[/\-.](\d{1,2})\b", text):
-        _add_date(found, int(y), int(m), int(d))
-    names = "|".join(sorted(map(re.escape, MONTHS), key=len, reverse=True))
-    for d, name, y in re.findall(
-        rf"\b(\d{{1,2}})\s*(?:من\s*)?(?:شهر\s*)?({names})(?:\s*(?:لسنة|لعام|سنة|عام)?\s*(20\d{{2}}))?",
-        text,
-    ):
-        year = int(y) if y else today.year
-        month = MONTHS[name]
-        if not y and month < today.month - 1:
-            year += 1  # كانون الثاني القادم
-        _add_date(found, year, month, int(d))
-    return found
-
-
-def _add_date(found: set, year: int, month: int, day: int) -> None:
-    try:
-        found.add(dt.date(year, month, day))
-    except ValueError:
-        pass
-
-
-def strip_dateline(body: str) -> str:
-    """يشيل مدينة المراسل من بداية الخبر ("شفق نيوز- بغداد ..."، "بغداد/ واع").
-
-    مدينة المراسل مو المحافظة اللي يخصها القرار — قرار مجلس الوزراء
-    يكتبونه "شفق نيوز- بغداد" وهو لكل العراق.
-    """
-    text = body.lstrip()
-    aliases = sorted(
-        (a for names in PROVINCE_ALIASES.values() for a in names), key=len, reverse=True
-    )
-    for alias in aliases:
-        name = re.escape(alias.strip())
-        # "وكالة- بغداد ..." / "وكالة – بغداد ..."
-        m = re.match(rf"^([^\n]{{0,30}}?[-–—]\s*){name}(?=[\s،,:/])", text)
-        if m:
-            return text[: m.start(0) + len(m.group(1))] + text[m.end(0):]
-        # "بغداد/ واع" / "بغداد - السومرية نيوز"
-        m = re.match(rf"^{name}\s*[/\-–—]", text)
-        if m:
-            return text[m.end(0):]
-    return body
-
-
+MONTH_NAMES = "|".join(sorted(map(re.escape, MONTHS), key=len, reverse=True))
+WEEKDAY_NAMES = "|".join(sorted(map(re.escape, WEEKDAYS), key=len, reverse=True))
+# "3 و4 كانون الثاني 2027" / "24، 25 و26 كانون الأول" / "10 كانون الأول"
+DAY_MONTH_RE = re.compile(
+    rf"(?<!\d)((?:\d{{1,2}}\s*(?:و|،|,)\s*)*\d{{1,2}})\s*(?:من\s*)?(?:شهر\s*)?({MONTH_NAMES})"
+    rf"(?:\s*/\s*(?:{MONTH_NAMES}))?(?:\s*(?:لسنة|لعام|سنة|عام|،)?\s*(20\d{{2}}))?"
+)
+# يوم إصدار البيان، مو يوم العطلة: "اليوم الثلاثاء (29 كانون الأول 2026)"، "أمس الثلاثاء"
+STATEMENT_RE = re.compile(
+    rf"(?<!\w)(?:اليوم|أمس|امس|مساء|صباح)\s+(?:يوم\s+)?(?:{WEEKDAY_NAMES})(?!\w)(?:\s*\([^)\n]{{0,40}}\))?"
+)
+RANGE_WORDS = r"(?:ولغاية|لغاية|ولحد|لحد|إلى|الى|حتى|ولغايه|لغايه)"
 # "من (يوم الأحد) 29 آذار ... ولغاية (الخميس) 2 نيسان" — كلمة المدى بين رقمين قريبين
 RANGE_RE = re.compile(
     r"(?<!\w)(?:من|اعتبارا من|اعتباراً من)(?!\w)[^.\n]{0,40}?\d{1,2}[^.\n]{0,40}?"
-    r"(?<!\w)(?:ولغاية|لغاية|ولحد|لحد|إلى|الى|حتى|ولغايه|لغايه)(?!\w)[^.\n]{0,40}?\d{1,2}"
+    rf"(?<!\w){RANGE_WORDS}(?!\w)[^.\n]{{0,40}}?\d{{1,2}}"
 )
+WEEKDAY_RANGE_RE = re.compile(
+    rf"(?<!\w)من\s+(?:يوم\s+)?({WEEKDAY_NAMES})(?!\w)[^.\n\d]{{0,25}}?{RANGE_WORDS}\s+(?:يوم\s+)?({WEEKDAY_NAMES})(?!\w)"
+)
+NEXT_RE = re.compile(r"(?<!\w)(?:المقبل|القادم|المقبلين|القادمين|المقبلة|القادمة)(?!\w)")
+NEXT_WEEK_RE = re.compile(r"(?:الأسبوع|الاسبوع)\s+(?:المقبل|القادم)")
 MAX_RANGE_DAYS = 10
+
+
+def date_groups(text: str, today: dt.date) -> list:
+    """كل عبارة تاريخ بالنص = مجموعة أيام. "3 و4 كانون الثاني" → [{3/1، 4/1}]."""
+    text = text.translate(ARABIC_DIGITS)
+    groups = []
+    for d, m, y in re.findall(r"\b(\d{1,2})[/\-.](\d{1,2})[/\-.](20\d{2})\b", text):
+        groups.append(_dates(int(y), int(m), [int(d)]))
+    for y, m, d in re.findall(r"\b(20\d{2})[/\-.](\d{1,2})[/\-.](\d{1,2})\b", text):
+        groups.append(_dates(int(y), int(m), [int(d)]))
+    for days, name, y in DAY_MONTH_RE.findall(text):
+        month = MONTHS[name]
+        year = int(y) if y else today.year
+        if not y and month < today.month - 1:
+            year += 1  # كانون الثاني القادم
+        groups.append(_dates(year, month, [int(n) for n in re.findall(r"\d+", days)]))
+    return [g for g in groups if g]
+
+
+def _dates(year: int, month: int, days: list) -> frozenset:
+    found = set()
+    for day in days:
+        try:
+            found.add(dt.date(year, month, day))
+        except ValueError:
+            pass
+    return frozenset(found)
+
+
+def find_dates(text: str, today: dt.date) -> set:
+    """كل التواريخ الصريحة بالنص."""
+    return set().union(*date_groups(text, today))
 
 
 def date_range(text: str, dates: set) -> list:
@@ -343,12 +381,191 @@ def date_range(text: str, dates: set) -> list:
     return [first + dt.timedelta(days=i) for i in range(span + 1)]
 
 
+def consecutive(days: list) -> bool:
+    return all((b - a).days == 1 for a, b in zip(days, days[1:]))
+
+
+def weekday_days(sentences: list, base: dt.date) -> list:
+    """"يومي الأحد والاثنين من الأسبوع المقبل" → [3/1، 4/1]. فارغ إذا مو واضح."""
+    names, text = [], ""
+    for sentence in sentences:
+        sentence = STATEMENT_RE.sub(" ", sentence)
+        match = HOLIDAY_RE.search(sentence)
+        # "قرر المجلس، يوم الثلاثاء، تعطيل الدوام يوم الخميس": اليوم بعد كلمة التعطيل هو العطلة
+        after = sentence[match.end():] if match else sentence
+        found = re.findall(rf"(?<!\w)(?:و|ل)?({WEEKDAY_NAMES})(?!\w)", after)
+        if not found:
+            after = sentence
+            found = re.findall(rf"(?<!\w)(?:و|ل)?({WEEKDAY_NAMES})(?!\w)", after)
+        if found:
+            names, text = found, after
+            break
+    if not names:
+        return []
+
+    def upcoming(index: int) -> dt.date:
+        if NEXT_WEEK_RE.search(text):
+            # الأسبوع يبدي الأحد (Python: الأحد = 6)
+            sunday = base + dt.timedelta(days=(6 - base.weekday()) % 7 or 7)
+            return sunday + dt.timedelta(days=(index + 1) % 7)
+        ahead = (index - base.weekday()) % 7
+        if ahead == 0 and NEXT_RE.search(text):
+            ahead = 7
+        return base + dt.timedelta(days=ahead)
+
+    span = WEEKDAY_RANGE_RE.search(text)
+    if span:
+        first = upcoming(WEEKDAYS[span.group(1)])
+        length = (WEEKDAYS[span.group(2)] - WEEKDAYS[span.group(1)]) % 7
+        return [first + dt.timedelta(days=i) for i in range(length + 1)]
+    days = sorted({upcoming(WEEKDAYS[name]) for name in names})
+    return days if consecutive(days) else []
+
+
+# "بغداد اليوم" اسم موقع، مو محافظة بغداد. (24/12/2026: ضاعت عطلة أعياد الميلاد بسببها)
+OUTLET_RE = re.compile(
+    r"(?m)^\s*بغداد اليوم(?=\s*(?:[-–—:/]|$))"
+    r"|[\"“”«]\s*بغداد اليوم\s*[\"“”»]"
+    r"|(?<=لـ)\s*بغداد اليوم|(?<=تلقته)\s+بغداد اليوم|(?<=تلقتها)\s+بغداد اليوم|(?<=تلقت)\s+بغداد اليوم"
+)
+
+
+def strip_dateline(body: str) -> str:
+    """يشيل مدينة المراسل من بداية الخبر ("شفق نيوز- بغداد ..."، "بغداد/ واع").
+
+    مدينة المراسل مو المحافظة اللي يخصها القرار — قرار مجلس الوزراء
+    يكتبونه "شفق نيوز- بغداد" وهو لكل العراق.
+    """
+    text = OUTLET_RE.sub("وكالة", body).lstrip()
+    aliases = sorted(
+        (a for names in PROVINCE_ALIASES.values() for a in names), key=len, reverse=True
+    )
+    for alias in aliases:
+        name = re.escape(alias.strip())
+        # "وكالة- بغداد ..." / "وكالة – بغداد ..."
+        m = re.match(rf"^([^\n]{{0,30}}?[-–—]\s*){name}(?=[\s،,:/])", text)
+        if m:
+            return text[: m.start(0) + len(m.group(1))] + text[m.end(0):]
+        # "بغداد/ واع" / "بغداد - السومرية نيوز"
+        m = re.match(rf"^{name}\s*[/\-–—]", text)
+        if m:
+            return text[m.end(0):]
+    return text
+
+
 def find_provinces(text: str) -> set:
     found = set()
     for province, aliases in PROVINCE_ALIASES.items():
         if any(alias in text for alias in aliases):
             found.add(province)
     return found
+
+
+def governed_provinces(text: str) -> set:
+    """"وجّه محافظ صلاح الدين ..." → صلاح الدين."""
+    return {
+        province for province, aliases in PROVINCE_ALIASES.items()
+        if any(re.search(rf"(?:محافظ|محافظة|محافظ\s+محافظة)\s+{re.escape(a)}", text) for a in aliases)
+    }
+
+
+# "عطلة رسمية" لوحدها ضعيفة (جدول امتحانات يذكرها) — لازم بالعنوان أو ويا فعل قرار.
+DAWAM_RE = re.compile(HOLIDAY_RE.pattern.replace("|عطلة رسمية", ""))
+DAY_OFF_RE = re.compile(r"(?:قرر|يقرر|تقرر|أعلن|اعلن|يعلن|تعلن|أعلنت|اعتبار|إعلان|منح)[^.\n]{0,70}عطلة")
+CABINET_WORDS = ["مجلس الوزراء", "رئيس الوزراء", "رئاسة الوزراء", "الحكومة العراقية", "الحكومة الاتحادية"]
+SCHOOL_MINISTRY = ["وزارة التربية", "وزير التربية", "وزارة التعليم", "وزير التعليم"]
+# عطلة لموظفين من ديانة معينة بس — مو للكل.
+SPECIAL_GROUP_RE = re.compile(
+    r"دوام[^.\n]{0,70}?(?:للمسيحيين|للمكون المسيحي|أمام الموظفين من|للموظفين المسيحيين"
+    r"|للموظفين من أبناء|للإيزيديين|للايزيديين|للصابئة)"
+)
+# جزء من المحافظة بس (قضاء، ناحية، مدارس كرفانية).
+PARTIAL_RE = re.compile(r"(?<!\w)[بلوف]?(?:قضاء|قضاءي|أقضية|اقضية|ناحية|نواحي|الكرفانية|كرفانية)(?!\w)")
+WHOLE_RE = re.compile(r"(?:جميع|كافة|عموم)\s+(?:أقضية|اقضية|الأقضية|الاقضية)")
+EXCEPT_RE = re.compile(r"(?<!\w)(?:ما\s+)?(?:عدا|باستثناء|استثناء)\s+([^.\n]{0,45})")
+# "عدا الدوائر الأمنية والخدمية" يجي بكل قرار تقريباً، وما يغيّر إنها عطلة.
+SERVICE_WORDS = ["الدوائر", "الخدمية", "الأمنية", "الامنية", "الصحية", "المستشفيات", "المؤسسات",
+                 "الأجهزة", "الاجهزة", "الوزارات", "الجهات", "الامتحانات", "الكوادر"]
+
+
+def split_sentences(text: str) -> list:
+    return [part.strip() for part in re.split(r"[.!؟\n]+", text) if part.strip()]
+
+
+def decision_sentences(title: str, body: str) -> list:
+    """جمل القرار نفسه — نقرا منها التاريخ والمحافظة، مو من باقي الخبر."""
+    found = []
+    if DAWAM_RE.search(title) or re.search(r"(?<!\w)عطلة(?!\w)", title):
+        found.append(title)
+    for sentence in split_sentences(body):
+        if DAWAM_RE.search(sentence) or DAY_OFF_RE.search(sentence):
+            found.append(sentence)
+    return found
+
+
+def decision_days(sentences: list, text: str, base: dt.date):
+    """أيام العطلة: يرجع (قائمة أيام، سبب شك أو "")."""
+    focus = STATEMENT_RE.sub(" ", "\n".join(sentences))
+    whole = STATEMENT_RE.sub(" ", text)
+    tomorrow = base + dt.timedelta(days=1)
+    says_tomorrow = bool(re.search(r"(?<!\w)(?:غداً|غدا|غد)(?!\w)", focus))
+    named = weekday_days(sentences, base)
+
+    groups = date_groups(focus, base) or date_groups(whole, base)
+    dates = set().union(*groups)
+    if dates:
+        days = date_range(focus, dates) or date_range(whole, dates)
+        if not days and len(dates) > 1:
+            # تاريخ البيان نفسه مو عطلة ("في جلسته بتاريخ 8/12 تعطيل الدوام يوم 10/12")
+            ahead = {d for d in dates if d != base} or dates
+            if len(ahead) == 1 or ahead in [set(g) for g in groups]:
+                days = sorted(ahead)
+            else:
+                return [min(dates)], "بيه أكثر من تاريخ (مو واضح يا يوم)"
+        days = days or sorted(dates)
+        if says_tomorrow and tomorrow not in days:
+            return days, "يكول غداً بس التاريخ المكتوب غير"
+        if named and not {d.weekday() for d in named} & {d.weekday() for d in days}:
+            return days, "اسم اليوم بالخبر ما يطابق التاريخ المكتوب"
+        return days, ""
+    if says_tomorrow:
+        if named and tomorrow not in named:
+            return [tomorrow], "اسم اليوم بالخبر ما يطابق باجر"
+        return named or [tomorrow], ""
+    if named and named != [base]:
+        return named, "التاريخ من اسم اليوم (ماكو تاريخ مكتوب)"
+    # "تعطيل الدوام ... اليوم" (قرار الصبح لنفس اليوم)
+    if re.search(rf"(?:{DAWAM_RE.pattern})[^.؟!\n]{{0,40}}?(?<!\w)اليوم(?!\w)", "\n".join(sentences)):
+        return [base], "التاريخ من كلمة اليوم (ماكو تاريخ مكتوب)"
+    return [], "ما بيه تاريخ صريح"
+
+
+def decision_scope(title: str, body: str, focus: str, *, source_trust: str, school_only: bool):
+    """لمن العطلة؟ يرجع (قائمة محافظات أو [الكل]، سبب شك أو "")."""
+    whole = f"{title}\n{body}"
+    if any(word in focus for word in ALL_WORDS):
+        return [ALL_PROVINCES], ""
+    if any(word in focus for word in KRG_WORDS):
+        return list(KRG_PROVINCES), ""
+    governed = governed_provinces(focus)
+    provinces = find_provinces(focus)
+    if governed and len(provinces) > 1:
+        provinces = governed
+    if provinces:
+        return sorted(provinces), ""
+    # محافظة بدون اسم ("محافظة تعطل الدوام غداً") ما تصير عطلة لكل العراق
+    unnamed = re.search(r"(?<!\w)(?:محافظة|محافظ|مديرية تربية)(?!\w)", focus)
+    if not unnamed:
+        if any(word in whole for word in CABINET_WORDS) or source_trust == "official":
+            return [ALL_PROVINCES], ""
+        if school_only and any(word in whole for word in SCHOOL_MINISTRY):
+            return [ALL_PROVINCES], ""
+    provinces = governed_provinces(whole) or find_provinces(whole)
+    if len(provinces) == 1:
+        return sorted(provinces), ""
+    if not unnamed and "العراق" in focus:
+        return [ALL_PROVINCES], ""
+    return [ALL_PROVINCES], "مو واضح يا محافظة"
 
 
 def classify(
@@ -364,26 +581,32 @@ def classify(
     """يرجع (kind, item, reason). kind = confirmed / pending / ignore."""
     config = SOURCES[source]
     trust = config["trust"]
-    text = f"{title}\n{body}"
-    if not HOLIDAY_RE.search(text):
+    shown_title = title
+    title = OUTLET_RE.sub("وكالة", title)
+    clean = strip_dateline(body)
+    text = f"{title}\n{clean}"
+    sentences = decision_sentences(title, clean)
+    if not sentences:
         return "ignore", None, "مو خبر تعطيل"
-    speculative = any(word in text for word in SPECULATION_WORDS)
-    if speculative and trust == "private":
+    focus = "\n".join(sentences)
+    # الاستفهام ينشال بتقسيم الجمل، فنفحصه بالعنوان
+    doubtful = has_word(SPECULATION_WORDS, f"{title}\n{focus}") or has_word(DENIAL_WORDS, text)
+    if doubtful and trust == "private":
         return "ignore", None, "تخمين أو مطالبة أو نفي"
 
     reasons = []
     if trust == "private":
         reasons.append(f"مصدر خاص ({config['nameAr']}) — لازم تتأكد من الجهة الرسمية")
-    if speculative:
+    if doubtful:
         reasons.append("بيه كلمات تخمين أو نفي")
-    has_school = any(word in text for word in SCHOOL_WORDS)
-    has_gov = any(word in text for word in GOV_WORDS)
-    school_only = has_school and (
-        not any(word in text for word in STRONG_GOV_WORDS)
-        or any(word in text for word in SCHOOL_ONLY_MARKERS)
-        # العنوان يقول "مدارس" وما يذكر الدوائر = يخص المدارس
-        or (any(word in title for word in SCHOOL_WORDS)
-            and not any(word in title for word in STRONG_GOV_WORDS))
+    school_only = any(word in text for word in SCHOOL_ONLY_MARKERS) or (
+        any(word in focus for word in SCHOOL_WORDS)
+        and (
+            not any(word in focus for word in STRONG_GOV_WORDS)
+            # العنوان يقول "مدارس" وما يذكر الدوائر = يخص المدارس
+            or (any(word in title for word in SCHOOL_WORDS)
+                and not any(word in title for word in STRONG_GOV_WORDS))
+        )
     )
     authorities = AUTHORITY_WORDS + (SCHOOL_AUTHORITY_WORDS if school_only else [])
     if trust == "state" and not any(word in text for word in authorities):
@@ -391,95 +614,42 @@ def classify(
 
     # "غداً" تنحسب من يوم نشر الخبر، مو من وقت الفحص.
     base = published.astimezone(IRAQ_TZ).date() if published else today
-    dates = find_dates(text, base)
-    tomorrow = base + dt.timedelta(days=1)
-    # كلمات كاملة بس: "غدا" داخل "بغداد" و"الأحد" داخل "الأحداث" ما تنحسب.
-    mentions_tomorrow = bool(re.search(r"(?<!\w)(?:غداً|غدا|غد)(?!\w)", text))
-    weekday_names = {i for name, i in WEEKDAYS.items() if re.search(rf"(?<!\w){name}(?!\w)", text)}
-    # "تعطيل الدوام ... اليوم" (قرار الصبح لنفس اليوم)
-    mentions_today = bool(re.search(
-        r"(?:تعطيل|تعطل|يعطل|تعليق|تعلق|يعلق)\s+(?:ال)?دوام[^.؟!\n]{0,40}?(?<!\w)اليوم(?!\w)", text))
-
-    holiday_date = None
-    holiday_days = date_range(text, dates)
-    if len(dates) == 1:
-        holiday_date = next(iter(dates))
-    elif holiday_days:
-        # "من الأحد 29 آذار ولغاية الخميس 2 نيسان" (عطلة العيد) → خبر لكل يوم
-        if holiday_days[-1] < today:
+    days, doubt = decision_days(sentences, text, base)
+    if doubt:
+        reasons.append(doubt)
+    if days:
+        if days[-1] < today:
             return "ignore", None, "تاريخ فات"
-        holiday_date = next(d for d in holiday_days if d >= today)
-    elif len(dates) > 1:
-        reasons.append("بيه أكثر من تاريخ (ممكن عطلة لأكثر من يوم)")
-        holiday_date = min(dates)
-    elif mentions_tomorrow:
-        holiday_date = tomorrow
-        if weekday_names and tomorrow.weekday() not in weekday_names:
-            reasons.append("اسم اليوم بالخبر ما يطابق باجر")
-    elif mentions_today:
-        holiday_date = base
-        reasons.append("التاريخ من كلمة اليوم (ماكو تاريخ مكتوب)")
-        if weekday_names and base.weekday() not in weekday_names:
-            reasons.append("اسم اليوم بالخبر ما يطابق اليوم")
-    elif len(weekday_names) == 1:
-        # "يوم الخميس" / "الخميس المقبل" = أقرب خميس بعد يوم نشر الخبر
-        ahead = (next(iter(weekday_names)) - base.weekday()) % 7
-        if ahead == 0:
-            reasons.append("ما بيه تاريخ صريح")
-        else:
-            holiday_date = base + dt.timedelta(days=ahead)
-            reasons.append("التاريخ من اسم اليوم (ماكو تاريخ مكتوب)")
-    else:
-        reasons.append("ما بيه تاريخ صريح")
-
-    if holiday_date is not None:
-        if holiday_date < today:
-            return "ignore", None, "تاريخ فات"
-        if holiday_date > today + dt.timedelta(days=MAX_DAYS_AHEAD):
-            reasons.append("التاريخ بعيد (أكثر من 10 أيام)")
-        if mentions_tomorrow and dates and tomorrow not in dates:
-            reasons.append("يكول غداً بس التاريخ المكتوب غير")
+        days = [d for d in days if d >= today]
+        if days[-1] > today + dt.timedelta(days=MAX_DAYS_AHEAD):
+            reasons.append("التاريخ بعيد (أكثر من شهر)")
 
     # خبر المدارس ينتشر بنوع "مدارس" (يبين بالأخبار، وما يغيّر حالة اليوم للدوائر).
     # يحتاج تأكيد من مصدر ثاني حتى ما ينتشر قرار عام بالغلط كأنه للمدارس بس.
     if school_only:
         reasons.append("يبين يخص المدارس بس (ينتشر بنوع مدارس)")
-    if not HOLIDAY_RE.search(text) and not has_gov:
-        reasons.append("ما مذكور تعطيل الدوام الرسمي بوضوح")
-
-    scan = f"{title}\n{strip_dateline(body)}"
-    # المحافظات بجمل التعطيل نفسها ("تقرر تعطيل الدوام ... في السليمانية وصلاح الدين")
-    # مو بأي مكان بالخبر ("وفي بغداد 11 درجة" بخبر طقس).
-    holiday_sentences = "\n".join(
-        part for part in re.split(r"[.!؟\n]", scan) if HOLIDAY_RE.search(part)
-    )
-    provinces = find_provinces(holiday_sentences) or find_provinces(scan)
-    # "وجّه محافظ صلاح الدين ..." — محافظة صاحب القرار أهم من أي مدينة ثانية بالخبر
-    # ("سامراء تبعد 125 كم عن بغداد" ما تخلي القرار لبغداد).
-    governed = {
-        province for province, aliases in PROVINCE_ALIASES.items()
-        if any(re.search(rf"(?:محافظ|محافظة|محافظ\s+محافظة)\s+{re.escape(a)}", scan) for a in aliases)
-    }
-    if governed and len(provinces) > 1:
-        provinces = governed
-    if any(word in text for word in EXCEPT_WORDS):
+    if SPECIAL_GROUP_RE.search(focus):
+        reasons.append("يخص فئة معينة من الموظفين بس")
+    exceptions = EXCEPT_RE.findall(focus)
+    if any(not any(w in e for w in SERVICE_WORDS) for e in exceptions):
         reasons.append("بيه استثناء (عدا/باستثناء)")
-    if any(word in text for word in ALL_WORDS) or not provinces:
-        province = ALL_PROVINCES
-    elif len(provinces) == 1:
-        province = next(iter(provinces))
-    else:
+
+    provinces, doubt = decision_scope(title, clean, focus, source_trust=trust, school_only=school_only)
+    if doubt:
+        reasons.append(doubt)
+    # جزء من المحافظة: ينتشر كخبر بدون ما يغيّر حالة اليوم لكل المحافظة
+    partial = provinces != [ALL_PROVINCES] and PARTIAL_RE.search(focus) and not WHOLE_RE.search(focus)
+    if len(provinces) > 1:
         # عدة محافظات (مثل زيارة الأربعين): ينقسم لخبر لكل محافظة بالـ main
-        province = ALL_PROVINCES
-        reasons.append("عدة محافظات: " + "، ".join(sorted(provinces)))
+        reasons.append("عدة محافظات: " + "، ".join(provinces))
 
     short = hashlib.sha1(article_id.encode("utf-8")).hexdigest()[:10]
     item = {
         "id": f"{source}-{article_id if article_id.isdigit() else short}",
-        "date": (holiday_date or tomorrow).isoformat(),
+        "date": (days[0] if days else base + dt.timedelta(days=1)).isoformat(),
         "status": "holiday",
-        "province": province,
-        "titleAr": title[:160] or "قرار رسمي بتعطيل الدوام",
+        "province": provinces[0] if len(provinces) == 1 else ALL_PROVINCES,
+        "titleAr": shown_title[:160] or "قرار رسمي بتعطيل الدوام",
         "textAr": body[:2000],
         "sourceAr": config["nameAr"],
         "sourceKu": config["nameKu"],
@@ -489,16 +659,25 @@ def classify(
     }
     if school_only:
         item["category"] = "school"
-    if province == ALL_PROVINCES and len(provinces) > 1 and not any(w in text for w in ALL_WORDS):
-        item["_provinces"] = sorted(provinces)
-    if holiday_days:
-        item["_dates"] = [d.isoformat() for d in holiday_days if d >= today]
+        if "كرفانية" in focus:
+            reasons.append("يخص جزء من المدارس")
+    elif partial:
+        # "صلاح الدين تعطل الدوام بثلاثة أقضية": يبين بالأخبار، وما تصير كل المحافظة عطلة
+        item["category"] = "hours"
+        reasons.append("جزء من المحافظة (ينتشر كخبر بس)")
+    if len(provinces) > 1:
+        item["_provinces"] = provinces
+    if len(days) > 1:
+        item["_dates"] = [d.isoformat() for d in days]
+    # القرار منسوب لمجلس الوزراء بالاسم ولكل العراق → يكفي مصدر واحد (cabinet_backed)
+    if provinces == [ALL_PROVINCES] and any(word in text for word in CABINET_WORDS):
+        item["_cabinet"] = True
     problems = validate_item({k: v for k, v in item.items() if not k.startswith("_")})
     if problems:
         reasons.extend(problems)
-    # الإعلام الخاص: نزعجك بس إذا الخبر واضح (تاريخ + دوائر الدولة)، غير هذا نتجاهله.
+    # الإعلام الخاص: خبر بدون يوم واضح ننتظر غيره.
     if trust == "private":
-        weak = ("ما بيه تاريخ", "ما مذكور تعطيل", "ما يطابق", "التاريخ المكتوب غير")
+        weak = ("ما بيه تاريخ", "ما يطابق", "التاريخ المكتوب غير")
         if any(any(w in r for w in weak) for r in reasons):
             return "ignore", None, "مصدر خاص وخبر مو واضح"
     return ("pending" if reasons else "confirmed"), item, "؛ ".join(reasons)
@@ -512,7 +691,7 @@ SALARY_RE = re.compile(
 SALARY_SCOPE = ["الموظفين", "موظفي", "رواتب شهر", "رواتب الشهر", "المتقاعدين"]
 # رواتب فئات خاصة — مو "راتب الموظف" اللي الناس تنتظره
 SALARY_EXCLUDE = ["الحشد", "الرعاية الاجتماعية", "عقود", "المحاضرين", "الأجور اليومية",
-                  "التموينية", "المنحة", "منحة", "إعانة", "الطلبة"]
+                  "التموينية", "المنحة", "منحة", "إعانة", "الطلبة", "المضمونين", "العمال"]
 SALARY_AUTHORITY = ["وزارة المالية", "وزيرة المالية", "وزير المالية", "مصرف الرافدين",
                     "مصرف الرشيد", "حكومة إقليم", "مجلس الوزراء", "رئيس الوزراء"]
 RESULTS_WORDS = ["إعلان نتائج", "اعلان نتائج", "إعلان النتائج", "اعلان النتائج",
@@ -555,7 +734,7 @@ def classify_notice(
                   and not any(w in text for w in RESULTS_EXCLUDE))
     if not (is_salary or is_results):
         return "ignore", None, "مو خبر رواتب أو نتائج"
-    if any(w in title for w in SPECULATION_WORDS + NOTICE_SPECULATION):
+    if has_word(SPECULATION_WORDS + DENIAL_WORDS, title) or any(w in title for w in NOTICE_SPECULATION):
         return "ignore", None, "موعد أو تخمين أو تأخير، مو إعلان فعلي"
     base = published.astimezone(IRAQ_TZ).date() if published else today
     if base < today - dt.timedelta(days=2):
@@ -605,7 +784,7 @@ def decision_key(item: dict) -> str:
 
 # أسباب "خفيفة": الخبر ينتشر وحده إذا أكّده مصدر ثاني مستقل.
 # أي سبب غيرها (تخمين، استثناء، تاريخ مو واضح...) = ما ينتشر أبداً.
-SOFT_REASONS = ("مصدر خاص", "منو أصدر", "يخص المدارس", "عدة محافظات", "التاريخ من")
+SOFT_REASONS = ("مصدر خاص", "منو أصدر", "يخص المدارس", "عدة محافظات", "التاريخ من", "جزء من المحافظة")
 # ملاحظة: خبر رواتب/نتائج للإقليم ينقسم لمحافظاته الثلاث (_provinces) بدون سبب إضافي.
 MIN_SOURCES = 2
 
@@ -629,8 +808,21 @@ def calendar_backed(item: dict, reason: str) -> bool:
     )
 
 
+CABINET_OK_REASONS = ("مصدر خاص", "منو أصدر", "التاريخ من اسم اليوم")
+
+
 def reason_parts(reason: str) -> list:
     return [part for part in reason.split("؛ ") if part]
+
+
+def cabinet_backed(item: dict, reason: str) -> bool:
+    """قرار لكل العراق منسوب لمجلس الوزراء وبيه يوم واضح: ينتشر من مصدر واحد.
+
+    انتظار موقع ثاني ضيّع عطلة 10/12 و24/12/2026.
+    """
+    return bool(item.get("_cabinet")) and item.get("category", "dawam") == "dawam" and all(
+        any(marker in part for marker in CABINET_OK_REASONS) for part in reason_parts(reason)
+    )
 
 
 def is_soft(reason: str) -> bool:
@@ -645,6 +837,7 @@ def only_multi_province(reason: str) -> bool:
 def split_provinces(item: dict) -> list:
     """خبر بيه عدة محافظات أو عدة أيام → خبر لكل محافظة ولكل يوم."""
     days = item.pop("_dates", None)
+    item.pop("_cabinet", None)
     provinces = item.pop("_provinces", None)
     items = [item]
     if provinces:
@@ -731,10 +924,16 @@ def main() -> int:
         seen_ids = set(seen.get(source, []))
         new_count = 0
         for article in articles:
+            looks_holiday = HOLIDAY_RE.search(article["title"] + "\n" + article["body"])
             if article["guid"] in seen_ids:
-                continue
-            seen_ids.add(article["guid"])
-            new_count += 1
+                # خبر عطلة ينقرا من جديد طول ما هو بالموقع: إذا انفهم غلط أول مرة
+                # (أو تعدّل الخبر) ما يضيع. known_keys تمنع تكرار النشر.
+                # بدون تاريخ نشر (موقع رئاسة الوزراء) لا: "الأربعاء" بخبر قديم تصير الأربعاء الجاي.
+                if not looks_holiday or not article["published"]:
+                    continue
+            else:
+                seen_ids.add(article["guid"])
+                new_count += 1
             if first_run:
                 continue
             if SOURCES[source]["kind"] == "pmo":
@@ -746,6 +945,24 @@ def main() -> int:
                 article["guid"], article["title"], article["body"], today,
                 source=source, link=article["link"], published=article["published"],
             )
+            if SOURCES[source]["kind"] != "pmo" and kind != "confirmed" and looks_holiday and not (
+                item and (cabinet_backed(item, reason) or calendar_backed(item, reason))
+            ):
+                try:
+                    full = full_article(article)
+                    if full is not article:
+                        again = classify(
+                            full["guid"], full["title"], full["body"], today,
+                            source=source, link=full["link"], published=full["published"],
+                        )
+                        if again[0] != "ignore" or kind == "ignore":
+                            kind, item, reason = again
+                except Exception as error:  # noqa: BLE001 — نكمل بنص الـ RSS
+                    print(f"تنبيه: {source} {article['link'][:80]}: {error}")
+            if looks_holiday:
+                # القراءة الجديدة تحل محل القديمة (نفس الخبر بنفس الموقع)
+                short = hashlib.sha1(article["guid"].encode("utf-8")).hexdigest()[:10]
+                own_waiting = [e for e in own_waiting if not e["item"]["id"].startswith(f"{source}-{short}")]
             if kind == "ignore":
                 kind, item, reason = classify_notice(
                     article["guid"], article["title"], article["body"], today,
@@ -772,7 +989,7 @@ def main() -> int:
         if kind == "pending" and not is_soft(reason):
             dropped.append((item, reason))
             continue
-        alone = kind == "confirmed" or calendar_backed(item, reason) or (
+        alone = kind == "confirmed" or calendar_backed(item, reason) or cabinet_backed(item, reason) or (
             only_multi_province(reason) and SOURCES[source]["trust"] != "private"
         )
         for one in split_provinces(item):

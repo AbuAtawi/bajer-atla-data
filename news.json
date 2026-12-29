@@ -1,7 +1,33 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-22T13:31:12+03:00",
+  "updatedAt": "2026-12-29T18:01:47+03:00",
   "items": [
+    {
+      "id": "sumaria-a65f2792dc-d2",
+      "date": "2027-01-04",
+      "status": "holiday",
+      "province": "الكل",
+      "titleAr": "مجلس الوزراء يقرر تعطيل الدوام الرسمي ليومي الأحد والاثنين من الأسبوع المقبل",
+      "textAr": "قرر مجلس الوزراء، اليوم الثلاثاء، تعطيل الدوام الرسمي ليومي الأحد والاثنين من الأسبوع المقبل.",
+      "sourceAr": "السومرية نيوز",
+      "sourceKu": "السومرية نيوز",
+      "sourceUrl": "https://www.alsumaria.tv/news/localnews/585050/%d9%85%d8%ac%d9%84%d8%b3-%d8%a7%d9%84%d9%88%d8%b2%d8%b1%d8%a7%d8%a1-%d9%8a%d9%82%d8%b1%d8%b1-%d8%aa%d8%b9%d8%b7%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%88%d8%a7%d9%85-%d8%a7%d9%84%d8%b1%d8%b3%d9%85%d9%8a-%d9%84%d9%8a%d9%88%d9%85%d9%8a-%d8%a7%d9%84%d8%a3%d8%ad%d8%af?src=rss&utm_source=thewall360&utm_medium=rss-articles&utm_campaign=rss&utm_term=Rss",
+      "publishedAt": "2026-12-29T18:01:38+03:00",
+      "auto": true
+    },
+    {
+      "id": "sumaria-a65f2792dc-d1",
+      "date": "2027-01-03",
+      "status": "holiday",
+      "province": "الكل",
+      "titleAr": "مجلس الوزراء يقرر تعطيل الدوام الرسمي ليومي الأحد والاثنين من الأسبوع المقبل",
+      "textAr": "قرر مجلس الوزراء، اليوم الثلاثاء، تعطيل الدوام الرسمي ليومي الأحد والاثنين من الأسبوع المقبل.",
+      "sourceAr": "السومرية نيوز",
+      "sourceKu": "السومرية نيوز",
+      "sourceUrl": "https://www.alsumaria.tv/news/localnews/585050/%d9%85%d8%ac%d9%84%d8%b3-%d8%a7%d9%84%d9%88%d8%b2%d8%b1%d8%a7%d8%a1-%d9%8a%d9%82%d8%b1%d8%b1-%d8%aa%d8%b9%d8%b7%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%88%d8%a7%d9%85-%d8%a7%d9%84%d8%b1%d8%b3%d9%85%d9%8a-%d9%84%d9%8a%d9%88%d9%85%d9%8a-%d8%a7%d9%84%d8%a3%d8%ad%d8%af?src=rss&utm_source=thewall360&utm_medium=rss-articles&utm_campaign=rss&utm_term=Rss",
+      "publishedAt": "2026-12-29T18:01:38+03:00",
+      "auto": true
+    },
     {
       "id": "shafaq-1a7e150901",
       "date": "2026-12-23",

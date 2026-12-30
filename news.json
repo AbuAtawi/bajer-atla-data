@@ -1,7 +1,20 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-29T18:01:47+03:00",
+  "updatedAt": "2026-12-30T15:30:33+03:00",
   "items": [
+    {
+      "id": "sumaria-d68b77575b",
+      "date": "2027-01-06",
+      "status": "holiday",
+      "province": "الكل",
+      "titleAr": "العراق يعلن تعطيل الدوام الرسمي في 6 كانون الثاني بمناسبة عيد الجيش",
+      "textAr": "السومرية نيوز – محليات\n\nأعلنت الأمانة العامة لمجلس الوزراء، تعطيل الدوام الرسمي في جميع المؤسسات الحكومية يوم الأربعاء الموافق 6 كانون الثاني 2027، بمناسبة الذكرى الـ106 لتأسيس الجيش العراقي.",
+      "sourceAr": "السومرية نيوز",
+      "sourceKu": "السومرية نيوز",
+      "sourceUrl": "https://www.alsumaria.tv/news/localnews/585120/%d8%a7%d9%84%d8%b9%d8%b1%d8%a7%d9%82-%d9%8a%d8%b9%d9%84%d9%86-%d8%aa%d8%b9%d8%b7%d9%8a%d9%84-%d8%a7%d9%84%d8%af%d9%88%d8%a7%d9%85-%d8%a7%d9%84%d8%b1%d8%b3%d9%85%d9%8a-%d9%81%d9%8a-6-%d9%83%d8%a7%d9%86%d9%88%d9%86-%d8%a7%d9%84%d8%ab%d8%a7%d9%86%d9%8a?src=rss&utm_source=thewall360&utm_medium=rss-articles&utm_campaign=rss&utm_term=Rss",
+      "publishedAt": "2026-12-30T15:30:27+03:00",
+      "auto": true
+    },
     {
       "id": "sumaria-a65f2792dc-d2",
       "date": "2027-01-04",
